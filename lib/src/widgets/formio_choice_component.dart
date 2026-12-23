@@ -10,10 +10,7 @@ import 'formio_field_chrome.dart';
 /// and `select` (single, multi-select, and searchable remote dropdown) fields.
 class FormioChoiceComponent extends StatelessWidget {
   /// Creates a choice or selection Form.io component.
-  const FormioChoiceComponent({
-    required this.contextData,
-    super.key,
-  });
+  const FormioChoiceComponent({required this.contextData, super.key});
 
   /// Component build context supplying schema, state, theme, and callbacks.
   final FormioComponentBuildContext contextData;
@@ -23,9 +20,9 @@ class FormioChoiceComponent extends StatelessWidget {
       FormioVisualStyle.cupertino => true,
       FormioVisualStyle.material => false,
       FormioVisualStyle.adaptive => switch (Theme.of(context).platform) {
-          TargetPlatform.iOS || TargetPlatform.macOS => true,
-          _ => false,
-        },
+        TargetPlatform.iOS || TargetPlatform.macOS => true,
+        _ => false,
+      },
     };
   }
 
@@ -50,8 +47,9 @@ class FormioChoiceComponent extends StatelessWidget {
       suppressLabel: true,
       errorText: contextData.fieldState.errorText,
       child: InkWell(
-        borderRadius:
-            BorderRadius.circular(contextData.theme.inputBorderRadius),
+        borderRadius: BorderRadius.circular(
+          contextData.theme.inputBorderRadius,
+        ),
         onTap: contextData.isReadOnly
             ? null
             : () => contextData.onChanged(!checked),
@@ -70,10 +68,10 @@ class FormioChoiceComponent extends StatelessWidget {
                 child: RichText(
                   text: TextSpan(
                     text: comp.label,
-                    style: contextData.theme.labelTextStyle ??
-                        Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: scheme.onSurface,
-                            ),
+                    style:
+                        contextData.theme.labelTextStyle ??
+                        Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(color: scheme.onSurface),
                     children: <InlineSpan>[
                       if (comp.validation.required)
                         TextSpan(
@@ -105,7 +103,8 @@ class FormioChoiceComponent extends StatelessWidget {
           Expanded(
             child: Text(
               comp.label,
-              style: contextData.theme.labelTextStyle ??
+              style:
+                  contextData.theme.labelTextStyle ??
                   Theme.of(context).textTheme.bodyMedium,
             ),
           ),
@@ -139,81 +138,85 @@ class FormioChoiceComponent extends StatelessWidget {
       errorText: contextData.fieldState.errorText,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: comp.options.map((opt) {
-          final isSelected =
-              current != null && current.toString() == opt.value.toString();
-          final disabled = contextData.isReadOnly || opt.disabled;
+        children: comp.options
+            .map((opt) {
+              final isSelected =
+                  current != null && current.toString() == opt.value.toString();
+              final disabled = contextData.isReadOnly || opt.disabled;
 
-          return Padding(
-            padding: const EdgeInsetsDirectional.only(bottom: 6),
-            child: Semantics(
-              inMutuallyExclusiveGroup: true,
-              selected: isSelected,
-              enabled: !disabled,
-              button: true,
-              label: opt.label,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(
-                  contextData.theme.inputBorderRadius,
-                ),
-                onTap: disabled ? null : () => contextData.onChanged(opt.value),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsetsDirectional.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
+              return Padding(
+                padding: const EdgeInsetsDirectional.only(bottom: 6),
+                child: Semantics(
+                  inMutuallyExclusiveGroup: true,
+                  selected: isSelected,
+                  enabled: !disabled,
+                  button: true,
+                  label: opt.label,
+                  child: InkWell(
                     borderRadius: BorderRadius.circular(
                       contextData.theme.inputBorderRadius,
                     ),
-                    color: isSelected
-                        ? activeColor.withValues(alpha: 0.09)
-                        : (contextData.theme.inputFillColor ??
-                            scheme.surfaceContainerLowest),
-                    border: Border.all(
-                      color: isSelected
-                          ? activeColor
-                          : (contextData.theme.borderColor ??
-                              scheme.outlineVariant),
-                      width: isSelected ? 1.5 : 1.0,
+                    onTap: disabled
+                        ? null
+                        : () => contextData.onChanged(opt.value),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(
+                          contextData.theme.inputBorderRadius,
+                        ),
+                        color: isSelected
+                            ? activeColor.withValues(alpha: 0.09)
+                            : (contextData.theme.inputFillColor ??
+                                  scheme.surfaceContainerLowest),
+                        border: Border.all(
+                          color: isSelected
+                              ? activeColor
+                              : (contextData.theme.borderColor ??
+                                    scheme.outlineVariant),
+                          width: isSelected ? 1.5 : 1.0,
+                        ),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 20,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isSelected
+                                    ? activeColor
+                                    : scheme.onSurfaceVariant,
+                                width: 2,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: isSelected
+                                ? Container(
+                                    width: 10,
+                                    height: 10,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: activeColor,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(child: Text(opt.label)),
+                        ],
+                      ),
                     ),
                   ),
-                  child: Row(
-                    children: <Widget>[
-                      Container(
-                        width: 20,
-                        height: 20,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: isSelected
-                                ? activeColor
-                                : scheme.onSurfaceVariant,
-                            width: 2,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: isSelected
-                            ? Container(
-                                width: 10,
-                                height: 10,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: activeColor,
-                                ),
-                              )
-                            : null,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(child: Text(opt.label)),
-                    ],
-                  ),
                 ),
-              ),
-            ),
-          );
-        }).toList(growable: false),
+              );
+            })
+            .toList(growable: false),
       ),
     );
   }
@@ -233,23 +236,25 @@ class FormioChoiceComponent extends StatelessWidget {
       child: Wrap(
         spacing: 8,
         runSpacing: 8,
-        children: comp.options.map((opt) {
-          final key = opt.value.toString();
-          final selected = currentMap[key] ?? false;
-          final disabled = contextData.isReadOnly || opt.disabled;
-          return FilterChip(
-            label: Text(opt.label),
-            selected: selected,
-            onSelected: disabled
-                ? null
-                : (val) {
-                    contextData.onChanged(<String, bool>{
-                      ...currentMap,
-                      key: val,
-                    });
-                  },
-          );
-        }).toList(growable: false),
+        children: comp.options
+            .map((opt) {
+              final key = opt.value.toString();
+              final selected = currentMap[key] ?? false;
+              final disabled = contextData.isReadOnly || opt.disabled;
+              return FilterChip(
+                label: Text(opt.label),
+                selected: selected,
+                onSelected: disabled
+                    ? null
+                    : (val) {
+                        contextData.onChanged(<String, bool>{
+                          ...currentMap,
+                          key: val,
+                        });
+                      },
+              );
+            })
+            .toList(growable: false),
       ),
     );
   }
@@ -266,18 +271,21 @@ class FormioChoiceComponent extends StatelessWidget {
       if (val == null) return '';
       if (comp.multiple && val is List) {
         if (val.isEmpty) return '';
-        final labels = val.map((item) {
-          final matched = options
-              .where((o) => o.value.toString() == item.toString())
-              .firstOrNull;
-          return matched?.label ?? item.toString();
-        }).toList(growable: false);
+        final labels = val
+            .map((item) {
+              final matched = options
+                  .where((o) => o.value.toString() == item.toString())
+                  .firstOrNull;
+              return matched?.label ?? item.toString();
+            })
+            .toList(growable: false);
         return labels.join(' • ');
       }
       final valStr = val.toString();
       if (valStr.isEmpty) return '';
-      final matched =
-          options.where((o) => o.value.toString() == valStr).firstOrNull;
+      final matched = options
+          .where((o) => o.value.toString() == valStr)
+          .firstOrNull;
       return matched?.label ?? valStr;
     }
 
@@ -290,8 +298,9 @@ class FormioChoiceComponent extends StatelessWidget {
       component: comp,
       errorText: state.errorText,
       child: InkWell(
-        borderRadius:
-            BorderRadius.circular(contextData.theme.inputBorderRadius),
+        borderRadius: BorderRadius.circular(
+          contextData.theme.inputBorderRadius,
+        ),
         onTap: (contextData.isReadOnly || isLoading)
             ? null
             : () => _openSearchableSheet(context, options),
@@ -316,10 +325,10 @@ class FormioChoiceComponent extends StatelessWidget {
           child: Text(
             summary.isEmpty ? placeholder : summary,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: summary.isEmpty
-                      ? scheme.onSurfaceVariant
-                      : scheme.onSurface,
-                ),
+              color: summary.isEmpty
+                  ? scheme.onSurfaceVariant
+                  : scheme.onSurface,
+            ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -413,16 +422,14 @@ class _SearchableSelectSheetState extends State<_SearchableSelectSheet> {
     final filtered = _query.trim().isEmpty
         ? widget.options
         : widget.options
-            .where(
-              (o) =>
-                  o.label.toLowerCase().contains(_query.trim().toLowerCase()),
-            )
-            .toList(growable: false);
+              .where(
+                (o) =>
+                    o.label.toLowerCase().contains(_query.trim().toLowerCase()),
+              )
+              .toList(growable: false);
 
     return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.72,
@@ -438,9 +445,8 @@ class _SearchableSelectSheetState extends State<_SearchableSelectSheet> {
                   Expanded(
                     child: Text(
                       widget.title,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                   ),
                   if (_selectedKeys.isNotEmpty)
@@ -513,8 +519,9 @@ class _SearchableSelectSheetState extends State<_SearchableSelectSheet> {
                               });
                               final chosenValues = widget.options
                                   .where(
-                                    (o) => _selectedKeys
-                                        .contains(o.value.toString()),
+                                    (o) => _selectedKeys.contains(
+                                      o.value.toString(),
+                                    ),
                                   )
                                   .map((o) => o.value)
                                   .toList(growable: false);

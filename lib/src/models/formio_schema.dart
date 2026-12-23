@@ -104,8 +104,9 @@ class FormioSchema {
       name: name,
       path: path,
       display: display,
-      components:
-          components.map((c) => c.localize(dictionary)).toList(growable: false),
+      components: components
+          .map((c) => c.localize(dictionary))
+          .toList(growable: false),
       raw: raw,
     );
   }

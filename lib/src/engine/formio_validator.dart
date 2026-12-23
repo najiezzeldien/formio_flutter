@@ -20,9 +20,7 @@ class FormioValidator {
   /// Safe expression evaluator used when `validate.custom` is configured.
   final FormioExpressionEvaluator expressionEvaluator;
 
-  static final RegExp _emailRegex = RegExp(
-    r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$',
-  );
+  static final RegExp _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
 
   static final RegExp _whitespaceSplit = RegExp(r'\s+');
 
@@ -132,8 +130,9 @@ class FormioValidator {
       }
       if (rules.minWords != null || rules.maxWords != null) {
         final trimmed = value.trim();
-        final wordCount =
-            trimmed.isEmpty ? 0 : trimmed.split(_whitespaceSplit).length;
+        final wordCount = trimmed.isEmpty
+            ? 0
+            : trimmed.split(_whitespaceSplit).length;
         if (rules.minWords != null && wordCount < rules.minWords!) {
           return rules.customMessage ??
               localizations.formatLimitError(
@@ -184,10 +183,10 @@ class FormioValidator {
   }) {
     final rules = component.validation;
     if (rules.jsonLogic != null) {
-      final result = jsonLogic.evaluate(
-        rules.jsonLogic,
-        <String, Object?>{'data': data, 'input': value},
-      );
+      final result = jsonLogic.evaluate(rules.jsonLogic, <String, Object?>{
+        'data': data,
+        'input': value,
+      });
       if (result is String && result.trim().isNotEmpty) {
         return result.trim();
       }

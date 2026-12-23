@@ -53,11 +53,11 @@ class FormioForm extends StatefulWidget {
     this.onSubmit,
     this.onValidationFailed,
     super.key,
-  })  : _isSliver = false,
-        assert(
-          controller != null || schema != null,
-          'Either controller or schema must be provided to FormioForm.',
-        );
+  }) : _isSliver = false,
+       assert(
+         controller != null || schema != null,
+         'Either controller or schema must be provided to FormioForm.',
+       );
 
   /// Creates a virtualized sliver variant of [FormioForm] for embedding inside
   /// a [CustomScrollView] so off-screen components consume zero widget memory.
@@ -79,13 +79,13 @@ class FormioForm extends StatefulWidget {
     this.onSubmit,
     this.onValidationFailed,
     super.key,
-  })  : _isSliver = true,
-        shrinkWrap = false,
-        physics = null,
-        assert(
-          controller != null || schema != null,
-          'Either controller or schema must be provided to FormioForm.sliver.',
-        );
+  }) : _isSliver = true,
+       shrinkWrap = false,
+       physics = null,
+       assert(
+         controller != null || schema != null,
+         'Either controller or schema must be provided to FormioForm.sliver.',
+       );
 
   final bool _isSliver;
 
@@ -237,8 +237,7 @@ class _FormioFormState extends State<FormioForm> {
         builder: (wizardContext, stepIndex, _) {
           final pages = controller.schema.wizardPages;
           final safeStep = stepIndex.clamp(0, pages.length - 1);
-          final pageChildren = pages[safeStep]
-              .components
+          final pageChildren = pages[safeStep].components
               .where((c) => !c.hidden && c.type != 'hidden')
               .toList(growable: false);
 
@@ -431,31 +430,27 @@ class _FormioFormState extends State<FormioForm> {
       'url' ||
       'password' ||
       'phoneNumber' ||
-      'tags' =>
-        FormioTextComponent(
-          contextData: ctx,
-          focusNode: ctx.controller.focusNodeFor(comp.key),
-        ),
+      'tags' => FormioTextComponent(
+        contextData: ctx,
+        focusNode: ctx.controller.focusNodeFor(comp.key),
+      ),
       'number' || 'currency' => FormioNumberComponent(
-          contextData: ctx,
-          focusNode: ctx.controller.focusNodeFor(comp.key),
-        ),
+        contextData: ctx,
+        focusNode: ctx.controller.focusNodeFor(comp.key),
+      ),
       'checkbox' ||
       'switch' ||
       'radio' ||
       'selectboxes' ||
-      'select' =>
-        FormioChoiceComponent(contextData: ctx),
+      'select' => FormioChoiceComponent(contextData: ctx),
       'datetime' ||
       'day' ||
-      'time' =>
-        FormioDateTimeComponent(contextData: ctx),
+      'time' => FormioDateTimeComponent(contextData: ctx),
       'signature' => FormioSignatureComponent(contextData: ctx),
       'file' => FormioFileComponent(contextData: ctx),
       'datagrid' ||
       'editgrid' ||
-      'survey' =>
-        FormioDataGridComponent(contextData: ctx),
+      'survey' => FormioDataGridComponent(contextData: ctx),
       'panel' ||
       'fieldset' ||
       'well' ||
@@ -465,14 +460,14 @@ class _FormioFormState extends State<FormioForm> {
       'container' ||
       'htmlelement' ||
       'content' ||
-      'button' =>
-        FormioLayoutComponent(contextData: ctx),
-      _ => widget.registry.fallbackBuilder != null
-          ? widget.registry.fallbackBuilder!(ctx)
-          : FormioTextComponent(
-              contextData: ctx,
-              focusNode: ctx.controller.focusNodeFor(comp.key),
-            ),
+      'button' => FormioLayoutComponent(contextData: ctx),
+      _ =>
+        widget.registry.fallbackBuilder != null
+            ? widget.registry.fallbackBuilder!(ctx)
+            : FormioTextComponent(
+                contextData: ctx,
+                focusNode: ctx.controller.focusNodeFor(comp.key),
+              ),
     };
   }
 }

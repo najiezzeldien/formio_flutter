@@ -23,9 +23,9 @@ import 'formio_field_state.dart';
 /// typing in a single input inside a 100-field form rebuilds **only** that
 /// component and any calculated/conditional dependents—never the entire tree.
 class FormioController extends ChangeNotifier {
-  /// Creates a controller managing [schema] initialized with [initialData].
+  /// Creates a controller managing [_schema] initialized with [initialData].
   FormioController({
-    required FormioSchema schema,
+    required this._schema,
     Map<String, Object?> initialData = const <String, Object?>{},
     this.readOnly = false,
     this.timezone = FormioTimezone.deviceLocal,
@@ -36,8 +36,7 @@ class FormioController extends ChangeNotifier {
     this.onDraftChanged,
     this.draftDebounceDuration = const Duration(milliseconds: 450),
     this.autoValidateOnChange = true,
-  })  : _schema = schema,
-        _initialData = Map<String, Object?>.unmodifiable(initialData) {
+  }) : _initialData = Map<String, Object?>.unmodifiable(initialData) {
     _hydrateSchema(initialData);
   }
 
@@ -143,17 +142,13 @@ class FormioController extends ChangeNotifier {
 
   /// Returns a stable [GlobalKey] used to scroll component [key] into view.
   GlobalKey anchorKeyFor(String key) => _anchorKeys.putIfAbsent(
-        key,
-        () => GlobalKey(debugLabel: 'formio_anchor_$key'),
-      );
+    key,
+    () => GlobalKey(debugLabel: 'formio_anchor_$key'),
+  );
 
   /// Updates component [key] with [newValue], recalculates dependent
   /// conditionals and calculated fields, and triggers live validation if touched.
-  void setValue(
-    String key,
-    Object? newValue, {
-    bool markTouched = true,
-  }) {
+  void setValue(String key, Object? newValue, {bool markTouched = true}) {
     if (_disposed || readOnly) return;
     final notifier = _fieldNotifiers.putIfAbsent(
       key,
@@ -317,8 +312,10 @@ class FormioController extends ChangeNotifier {
       return;
     }
     final loc = localizations ?? _activeLocalizations;
-    final currentValid =
-        _validateNodes(pages[_wizardStepNotifier.value].components, loc);
+    final currentValid = _validateNodes(
+      pages[_wizardStepNotifier.value].components,
+      loc,
+    );
     if (currentValid.isValid) {
       _wizardStepNotifier.value = stepIndex;
     } else if (currentValid.firstInvalidKey != null) {
@@ -353,10 +350,13 @@ class FormioController extends ChangeNotifier {
     final errors = <String, String>{};
     String? firstInvalidKey;
 
-    void walk(List<FormioComponentSchema> items,
-        {required bool parentVisible}) {
+    void walk(
+      List<FormioComponentSchema> items, {
+      required bool parentVisible,
+    }) {
       for (final node in items) {
-        final nodeVisible = parentVisible &&
+        final nodeVisible =
+            parentVisible &&
             !node.hidden &&
             (_fieldNotifiers[node.key]?.value.isVisible ?? true);
         if (!nodeVisible) continue;
@@ -374,7 +374,11 @@ class FormioController extends ChangeNotifier {
           );
           if (err == null && node.isRepeatingGrid) {
             err = _validateRepeatingGridRows(
-                node, notifier.value.value, data, localizations);
+              node,
+              notifier.value.value,
+              data,
+              localizations,
+            );
           }
           notifier.value = notifier.value.copyWith(
             isTouched: true,
@@ -421,8 +425,9 @@ class FormioController extends ChangeNotifier {
     if (rawRows is! List) return null;
     for (final item in rawRows) {
       if (item is! Map) continue;
-      final rowMap =
-          item.map((k, v) => MapEntry<String, Object?>(k.toString(), v));
+      final rowMap = item.map(
+        (k, v) => MapEntry<String, Object?>(k.toString(), v),
+      );
       for (final child in grid.components) {
         if (!child.input) continue;
         final err = validator.validate(
@@ -461,8 +466,9 @@ class FormioController extends ChangeNotifier {
         if (existing != null) {
           existing.value = freshState;
         } else if (node.key.isNotEmpty) {
-          _fieldNotifiers[node.key] =
-              ValueNotifier<FormioFieldState>(freshState);
+          _fieldNotifiers[node.key] = ValueNotifier<FormioFieldState>(
+            freshState,
+          );
         }
 
         if (node.type == 'select' &&
@@ -513,8 +519,9 @@ class FormioController extends ChangeNotifier {
     if (node.isRepeatingGrid && raw is List) {
       return raw
           .whereType<Map<Object?, Object?>>()
-          .map((m) =>
-              m.map((k, v) => MapEntry<String, Object?>(k.toString(), v)))
+          .map(
+            (m) => m.map((k, v) => MapEntry<String, Object?>(k.toString(), v)),
+          )
           .toList();
     }
     return raw;
@@ -527,15 +534,15 @@ class FormioController extends ChangeNotifier {
     return switch (node.type) {
       'checkbox' || 'switch' => false,
       'selectboxes' => <String, bool>{
-          for (final opt in node.options) opt.value.toString(): false,
-        },
+        for (final opt in node.options) opt.value.toString(): false,
+      },
       'survey' => <String, String>{},
       'datagrid' => <Map<String, Object?>>[
-          <String, Object?>{
-            for (final child in node.components)
-              if (child.input) child.key: _defaultValueFor(child),
-          },
-        ],
+        <String, Object?>{
+          for (final child in node.components)
+            if (child.input) child.key: _defaultValueFor(child),
+        },
+      ],
       'editgrid' => <Map<String, Object?>>[],
       'tags' => node.multiple ? <String>[] : '',
       _ => node.multiple ? <Object?>[] : null,
@@ -613,15 +620,12 @@ class FormioController extends ChangeNotifier {
     return true;
   }
 
-  Object? _evaluateCalculation(
-    Object calcRule,
-    Map<String, Object?> data,
-  ) {
+  Object? _evaluateCalculation(Object calcRule, Map<String, Object?> data) {
     if (calcRule is Map) {
-      return validator.jsonLogic.evaluate(
-        calcRule,
-        <String, Object?>{'data': data, ...data},
-      );
+      return validator.jsonLogic.evaluate(calcRule, <String, Object?>{
+        'data': data,
+        ...data,
+      });
     }
     if (calcRule is String && calcRule.trim().isNotEmpty) {
       return validator.expressionEvaluator.evaluateAssignment(
@@ -652,8 +656,10 @@ class FormioController extends ChangeNotifier {
 
       Object? rawArray = payload;
       if (node.selectValuesPath != null && payload is Map) {
-        rawArray =
-            JsonLogicEvaluator.lookupPath(payload, node.selectValuesPath!);
+        rawArray = JsonLogicEvaluator.lookupPath(
+          payload,
+          node.selectValuesPath!,
+        );
       } else if (payload is Map && payload['value'] is List) {
         rawArray = payload['value'];
       } else if (payload is Map && payload['data'] is List) {

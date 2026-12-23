@@ -113,7 +113,7 @@ abstract final class DemoSchemas {
               'label': 'Department (Remote Adapter)',
               'dataSrc': 'url',
               'data': <String, Object?>{
-                'url': 'https://api.example/departments'
+                'url': 'https://api.example/departments',
               },
               'valueProperty': 'id',
               'template': '<span>{{ item.name }}</span>',
@@ -137,8 +137,7 @@ abstract final class DemoSchemas {
               'key': 'commercialRegistration',
               'label': 'Commercial Registration (CR)',
               'placeholder': '1010000000',
-              'description':
-                  'Appears dynamically via JSONLogic when Corporate is selected.',
+              'description': 'Appears dynamically via JSONLogic when Corporate is selected.',
               'conditional': <String, Object?>{
                 'json': <String, Object?>{
                   '==': <Object?>[
@@ -172,10 +171,7 @@ abstract final class DemoSchemas {
                       'label': 'Unit Price (SAR)',
                       'currency': 'SAR',
                       'defaultValue': '1250.50',
-                      'validate': <String, Object?>{
-                        'required': true,
-                        'min': 1,
-                      },
+                      'validate': <String, Object?>{'required': true, 'min': 1},
                     },
                   ],
                 },
@@ -436,7 +432,7 @@ abstract final class DemoSchemas {
               'validate': <String, Object?>{
                 'required': true,
                 'min': 1,
-                'max': 5
+                'max': 5,
               },
             },
             <String, Object?>{

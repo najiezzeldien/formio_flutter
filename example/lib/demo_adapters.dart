@@ -31,22 +31,13 @@ class DemoEnvironmentAdapters
         : en;
 
     return <Map<String, Object?>>[
-      <String, Object?>{
-        'id': 'eng',
-        'name': tr('Engineering & Architecture'),
-      },
-      <String, Object?>{
-        'id': 'fin',
-        'name': tr('Finance & ZATCA Compliance'),
-      },
+      <String, Object?>{'id': 'eng', 'name': tr('Engineering & Architecture')},
+      <String, Object?>{'id': 'fin', 'name': tr('Finance & ZATCA Compliance')},
       <String, Object?>{
         'id': 'sec',
         'name': tr('Cloud Infrastructure & Security'),
       },
-      <String, Object?>{
-        'id': 'ux',
-        'name': tr('Product Design & UX'),
-      },
+      <String, Object?>{'id': 'ux', 'name': tr('Product Design & UX')},
     ];
   }
 

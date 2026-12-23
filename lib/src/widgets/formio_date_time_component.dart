@@ -12,10 +12,7 @@ import 'formio_field_chrome.dart';
 /// the display boundary.
 class FormioDateTimeComponent extends StatelessWidget {
   /// Creates a date/time picker Form.io component.
-  const FormioDateTimeComponent({
-    required this.contextData,
-    super.key,
-  });
+  const FormioDateTimeComponent({required this.contextData, super.key});
 
   /// Component build context supplying schema, state, theme, and callbacks.
   final FormioComponentBuildContext contextData;
@@ -30,15 +27,16 @@ class FormioDateTimeComponent extends StatelessWidget {
     final placeholder = comp.placeholder.isNotEmpty
         ? comp.placeholder
         : (comp.type == 'time'
-            ? loc.selectTimePlaceholder
-            : loc.selectDatePlaceholder);
+              ? loc.selectTimePlaceholder
+              : loc.selectDatePlaceholder);
 
     return FormioFieldChrome(
       component: comp,
       errorText: state.errorText,
       child: InkWell(
-        borderRadius:
-            BorderRadius.circular(contextData.theme.inputBorderRadius),
+        borderRadius: BorderRadius.circular(
+          contextData.theme.inputBorderRadius,
+        ),
         onTap: contextData.isReadOnly ? null : () => _pickValue(context),
         child: InputDecorator(
           decoration: contextData.theme.buildInputDecoration(
@@ -63,10 +61,10 @@ class FormioDateTimeComponent extends StatelessWidget {
             formatted.isEmpty ? placeholder : formatted,
             textDirection: TextDirection.ltr,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: formatted.isEmpty
-                      ? scheme.onSurfaceVariant
-                      : scheme.onSurface,
-                ),
+              color: formatted.isEmpty
+                  ? scheme.onSurfaceVariant
+                  : scheme.onSurface,
+            ),
           ),
         ),
       ),
@@ -96,8 +94,9 @@ class FormioDateTimeComponent extends StatelessWidget {
   Future<void> _pickValue(BuildContext context) async {
     final comp = contextData.component;
     final currentRaw = contextData.fieldState.value?.toString() ?? '';
-    final nowWall =
-        contextData.controller.timezone.toDisplayWallClock(DateTime.now());
+    final nowWall = contextData.controller.timezone.toDisplayWallClock(
+      DateTime.now(),
+    );
     final existingInstant = DateTime.tryParse(currentRaw);
     final seedWall = existingInstant != null
         ? contextData.controller.timezone.toDisplayWallClock(existingInstant)

@@ -38,9 +38,9 @@ class FormioExpressionEvaluator {
         body = body.substring(7).trim();
         return evaluateExpression(body, scope);
       }
-      final assignMatch =
-          RegExp(r'^(?:var|let|const)?\s*([a-zA-Z_$][\w$]*)\s*=(?!=)\s*(.+)$')
-              .firstMatch(body);
+      final assignMatch = RegExp(
+        r'^(?:var|let|const)?\s*([a-zA-Z_$][\w$]*)\s*=(?!=)\s*(.+)$',
+      ).firstMatch(body);
       if (assignMatch != null) {
         final varName = assignMatch.group(1)!;
         final rhs = assignMatch.group(2)!;
@@ -294,8 +294,9 @@ class _ExprParser {
         final right = _parseUnary();
         final decL = FormioDecimal.tryParse(left) ?? FormioDecimal.zero;
         final decR = FormioDecimal.tryParse(right);
-        left =
-            (decR == null || decR.isZero) ? null : _unwrap(decL.divide(decR));
+        left = (decR == null || decR.isZero)
+            ? null
+            : _unwrap(decL.divide(decR));
       } else {
         break;
       }

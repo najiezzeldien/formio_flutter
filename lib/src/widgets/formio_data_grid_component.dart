@@ -15,10 +15,7 @@ import 'formio_text_component.dart';
 /// matrix/repeating-row components.
 class FormioDataGridComponent extends StatelessWidget {
   /// Creates a repeating grid or survey matrix component.
-  const FormioDataGridComponent({
-    required this.contextData,
-    super.key,
-  });
+  const FormioDataGridComponent({required this.contextData, super.key});
 
   /// Component build context supplying schema, state, theme, and callbacks.
   final FormioComponentBuildContext contextData;
@@ -107,12 +104,13 @@ class FormioDataGridComponent extends StatelessWidget {
                         child: Text(
                           '#${WesternDigitsNormalizer.normalize((i + 1).toString())}',
                           textDirection: TextDirection.ltr,
-                          style:
-                              Theme.of(context).textTheme.labelMedium?.copyWith(
-                                    color: contextData.theme.primaryColor ??
-                                        scheme.primary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color:
+                                    contextData.theme.primaryColor ??
+                                    scheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
                         ),
                       ),
                       const Spacer(),
@@ -186,12 +184,10 @@ class FormioDataGridComponent extends StatelessWidget {
       'switch' ||
       'radio' ||
       'selectboxes' ||
-      'select' =>
-        FormioChoiceComponent(contextData: cellContext),
+      'select' => FormioChoiceComponent(contextData: cellContext),
       'datetime' ||
       'day' ||
-      'time' =>
-        FormioDateTimeComponent(contextData: cellContext),
+      'time' => FormioDateTimeComponent(contextData: cellContext),
       'signature' => FormioSignatureComponent(contextData: cellContext),
       _ => FormioTextComponent(contextData: cellContext),
     };
@@ -212,57 +208,62 @@ class FormioDataGridComponent extends StatelessWidget {
       errorText: contextData.fieldState.errorText,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: comp.surveyQuestions.map((question) {
-          final qKey = question.value.toString();
-          final selectedAnswer = answers[qKey];
+        children: comp.surveyQuestions
+            .map((question) {
+              final qKey = question.value.toString();
+              final selectedAnswer = answers[qKey];
 
-          return Container(
-            margin: const EdgeInsetsDirectional.only(bottom: 10),
-            padding: const EdgeInsetsDirectional.all(12),
-            decoration: BoxDecoration(
-              color: contextData.theme.surfaceColor ??
-                  scheme.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(
-                contextData.theme.inputBorderRadius,
-              ),
-              border: Border.all(
-                color: contextData.theme.borderColor ?? scheme.outlineVariant,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  question.label,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+              return Container(
+                margin: const EdgeInsetsDirectional.only(bottom: 10),
+                padding: const EdgeInsetsDirectional.all(12),
+                decoration: BoxDecoration(
+                  color:
+                      contextData.theme.surfaceColor ??
+                      scheme.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(
+                    contextData.theme.inputBorderRadius,
+                  ),
+                  border: Border.all(
+                    color:
+                        contextData.theme.borderColor ?? scheme.outlineVariant,
+                  ),
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: comp.options.map((opt) {
-                    final optVal = opt.value.toString();
-                    final selected = selectedAnswer == optVal;
-                    return ChoiceChip(
-                      label: Text(opt.label),
-                      selected: selected,
-                      onSelected: contextData.isReadOnly
-                          ? null
-                          : (_) {
-                              contextData.onChanged(<String, String>{
-                                ...answers,
-                                qKey: optVal,
-                              });
-                            },
-                    );
-                  }).toList(growable: false),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      question.label,
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: comp.options
+                          .map((opt) {
+                            final optVal = opt.value.toString();
+                            final selected = selectedAnswer == optVal;
+                            return ChoiceChip(
+                              label: Text(opt.label),
+                              selected: selected,
+                              onSelected: contextData.isReadOnly
+                                  ? null
+                                  : (_) {
+                                      contextData.onChanged(<String, String>{
+                                        ...answers,
+                                        qKey: optVal,
+                                      });
+                                    },
+                            );
+                          })
+                          .toList(growable: false),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          );
-        }).toList(growable: false),
+              );
+            })
+            .toList(growable: false),
       ),
     );
   }

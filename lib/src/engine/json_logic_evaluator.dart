@@ -38,21 +38,21 @@ class JsonLogicEvaluator {
       '!' => !isTruthy(evaluate(_firstArg(rawArgs), data)),
       '!!' => isTruthy(evaluate(_firstArg(rawArgs), data)),
       '==' => _looseEquals(
-          _evalBinaryLeft(rawArgs, data),
-          _evalBinaryRight(rawArgs, data),
-        ),
+        _evalBinaryLeft(rawArgs, data),
+        _evalBinaryRight(rawArgs, data),
+      ),
       '===' => _strictEquals(
-          _evalBinaryLeft(rawArgs, data),
-          _evalBinaryRight(rawArgs, data),
-        ),
+        _evalBinaryLeft(rawArgs, data),
+        _evalBinaryRight(rawArgs, data),
+      ),
       '!=' => !_looseEquals(
-          _evalBinaryLeft(rawArgs, data),
-          _evalBinaryRight(rawArgs, data),
-        ),
+        _evalBinaryLeft(rawArgs, data),
+        _evalBinaryRight(rawArgs, data),
+      ),
       '!==' => !_strictEquals(
-          _evalBinaryLeft(rawArgs, data),
-          _evalBinaryRight(rawArgs, data),
-        ),
+        _evalBinaryLeft(rawArgs, data),
+        _evalBinaryRight(rawArgs, data),
+      ),
       '>' => _compareChain(_asArgList(rawArgs, data), (c) => c > 0),
       '>=' => _compareChain(_asArgList(rawArgs, data), (c) => c >= 0),
       '<' => _compareChain(_asArgList(rawArgs, data), (c) => c < 0),
@@ -68,8 +68,11 @@ class JsonLogicEvaluator {
       'in' => _evalIn(_asArgList(rawArgs, data)),
       'merge' => _evalMerge(_asArgList(rawArgs, data)),
       'map' => _evalHigherOrder(rawArgs, data, mode: _HigherOrderMode.map),
-      'filter' =>
-        _evalHigherOrder(rawArgs, data, mode: _HigherOrderMode.filter),
+      'filter' => _evalHigherOrder(
+        rawArgs,
+        data,
+        mode: _HigherOrderMode.filter,
+      ),
       'all' => _evalHigherOrder(rawArgs, data, mode: _HigherOrderMode.all),
       'some' => _evalHigherOrder(rawArgs, data, mode: _HigherOrderMode.some),
       'none' => _evalHigherOrder(rawArgs, data, mode: _HigherOrderMode.none),
@@ -94,8 +97,8 @@ class JsonLogicEvaluator {
 
   Object? _evalBinaryLeft(Object? rawArgs, Object? data) =>
       rawArgs is List && rawArgs.isNotEmpty
-          ? evaluate(rawArgs[0], data)
-          : evaluate(rawArgs, data);
+      ? evaluate(rawArgs[0], data)
+      : evaluate(rawArgs, data);
 
   Object? _evalBinaryRight(Object? rawArgs, Object? data) =>
       rawArgs is List && rawArgs.length > 1 ? evaluate(rawArgs[1], data) : null;
@@ -125,11 +128,7 @@ class JsonLogicEvaluator {
   }
 
   /// Resolves a dot-separated [path] inside nested [Map] and [List] containers.
-  static Object? lookupPath(
-    Object? root,
-    String path, {
-    Object? fallback,
-  }) {
+  static Object? lookupPath(Object? root, String path, {Object? fallback}) {
     if (root == null) return fallback;
     Object? current = root;
     final segments = path.split('.');
@@ -172,12 +171,14 @@ class JsonLogicEvaluator {
 
   List<String> _resolveMissingSome(List<Object?> args, Object? data) {
     if (args.length < 2) return const <String>[];
-    final minRequired = FormioDecimal.tryParse(args[0])
+    final minRequired =
+        FormioDecimal.tryParse(args[0])
             ?.toMinorUnits(decimalDigits: 0)
             .toInt() ??
         0;
-    final candidates =
-        args[1] is List ? (args[1]! as List<Object?>) : const <Object?>[];
+    final candidates = args[1] is List
+        ? (args[1]! as List<Object?>)
+        : const <Object?>[];
     final missing = _resolveMissing(candidates, data);
     final presentCount = candidates.length - missing.length;
     return presentCount >= minRequired ? const <String>[] : missing;
@@ -236,10 +237,12 @@ class JsonLogicEvaluator {
   }
 
   bool _strictEquals(Object? a, Object? b) {
-    final decA =
-        (a is num || a is FormioDecimal) ? FormioDecimal.tryParse(a) : null;
-    final decB =
-        (b is num || b is FormioDecimal) ? FormioDecimal.tryParse(b) : null;
+    final decA = (a is num || a is FormioDecimal)
+        ? FormioDecimal.tryParse(a)
+        : null;
+    final decB = (b is num || b is FormioDecimal)
+        ? FormioDecimal.tryParse(b)
+        : null;
     if (decA != null && decB != null) {
       return decA == decB;
     }

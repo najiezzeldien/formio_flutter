@@ -5,11 +5,7 @@ import 'formio_theme_data.dart';
 /// Inherited widget propagating [FormioThemeData] down the widget subtree.
 class FormioTheme extends InheritedTheme {
   /// Creates an inherited [FormioTheme] providing [data] to [child].
-  const FormioTheme({
-    required this.data,
-    required super.child,
-    super.key,
-  });
+  const FormioTheme({required this.data, required super.child, super.key});
 
   /// Active design tokens for descendant Form.io widgets.
   final FormioThemeData data;

@@ -50,8 +50,9 @@ class _FormioSkeletonState extends State<FormioSkeleton>
       animation: _pulseController,
       builder: (animContext, _) {
         final alpha = 0.25 + (_pulseController.value * 0.35);
-        final barColor =
-            scheme.surfaceContainerHighest.withValues(alpha: alpha);
+        final barColor = scheme.surfaceContainerHighest.withValues(
+          alpha: alpha,
+        );
 
         return Padding(
           padding: widget.padding,

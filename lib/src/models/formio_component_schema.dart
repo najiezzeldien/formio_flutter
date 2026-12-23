@@ -88,13 +88,15 @@ class FormioComponentSchema {
 
     final timePickerMap = _asStringKeyedMap(json['timePicker']);
     final datePickerMap = _asStringKeyedMap(json['datePicker']);
-    final enableTime = json['enableTime'] == true ||
+    final enableTime =
+        json['enableTime'] == true ||
         type == 'time' ||
         (timePickerMap != null &&
             timePickerMap.isNotEmpty &&
             json['enableTime'] != false &&
             type == 'datetime');
-    final enableDate = type != 'time' &&
+    final enableDate =
+        type != 'time' &&
         json['enableDate'] != false &&
         datePickerMap?['disable'] != true;
 
@@ -342,8 +344,9 @@ class FormioComponentSchema {
           : validation,
       conditional: conditional,
       calculateValue: calculateValue,
-      components:
-          components.map((c) => c.localize(dictionary)).toList(growable: false),
+      components: components
+          .map((c) => c.localize(dictionary))
+          .toList(growable: false),
       columns: columns
           .map(
             (col) => FormioColumnDefinition(
@@ -384,18 +387,17 @@ class FormioComponentSchema {
   }
 
   static bool _isLayoutOnlyType(String type) => switch (type) {
-        'panel' ||
-        'fieldset' ||
-        'well' ||
-        'columns' ||
-        'tabs' ||
-        'table' ||
-        'htmlelement' ||
-        'content' ||
-        'button' =>
-          true,
-        _ => false,
-      };
+    'panel' ||
+    'fieldset' ||
+    'well' ||
+    'columns' ||
+    'tabs' ||
+    'table' ||
+    'htmlelement' ||
+    'content' ||
+    'button' => true,
+    _ => false,
+  };
 
   static Map<String, Object?>? _asStringKeyedMap(Object? raw) {
     if (raw is Map<String, Object?>) return raw;
@@ -423,9 +425,8 @@ class FormioComponentSchema {
 
   static String? _extractLabelPropFromTemplate(String? template) {
     if (template == null) return null;
-    final match = RegExp(r'\{\{\s*item\.([a-zA-Z0-9_]+)\s*\}\}').firstMatch(
-      template,
-    );
+    final match = RegExp(r'\{\{\s*item\.([a-zA-Z0-9_]+)\s*\}\}')
+        .firstMatch(template);
     return match?.group(1);
   }
 
@@ -483,9 +484,7 @@ class FormioComponentSchema {
           ),
         );
       } else if (entry != null) {
-        items.add(
-          FormioSelectOption(value: entry, label: entry.toString()),
-        );
+        items.add(FormioSelectOption(value: entry, label: entry.toString()));
       }
     }
     return List<FormioSelectOption>.unmodifiable(items);

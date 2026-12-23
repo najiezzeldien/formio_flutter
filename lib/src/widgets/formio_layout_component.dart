@@ -8,10 +8,7 @@ import '../registry/formio_component_build_context.dart';
 /// `container`, `htmlelement`/`content`, and `button`.
 class FormioLayoutComponent extends StatefulWidget {
   /// Creates a layout or action Form.io component.
-  const FormioLayoutComponent({
-    required this.contextData,
-    super.key,
-  });
+  const FormioLayoutComponent({required this.contextData, super.key});
 
   /// Component build context supplying schema, state, theme, and child builder.
   final FormioComponentBuildContext contextData;
@@ -69,9 +66,7 @@ class _FormioLayoutComponentState extends State<FormioLayoutComponent> {
             ? scheme.surfaceContainerHighest.withValues(alpha: 0.35)
             : (theme.surfaceColor ?? scheme.surface),
         borderRadius: BorderRadius.circular(theme.panelBorderRadius),
-        border: Border.all(
-          color: theme.borderColor ?? scheme.outlineVariant,
-        ),
+        border: Border.all(color: theme.borderColor ?? scheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -80,15 +75,15 @@ class _FormioLayoutComponentState extends State<FormioLayoutComponent> {
           if (hasTitle) ...<Widget>[
             Text(
               comp.label,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 12),
             Divider(
               height: 1,
-              color: (theme.borderColor ?? scheme.outlineVariant)
-                  .withValues(alpha: 0.7),
+              color: (theme.borderColor ?? scheme.outlineVariant).withValues(
+                alpha: 0.7,
+              ),
             ),
             const SizedBox(height: 14),
           ],
@@ -158,9 +153,7 @@ class _FormioLayoutComponentState extends State<FormioLayoutComponent> {
       decoration: BoxDecoration(
         color: theme.surfaceColor ?? scheme.surface,
         borderRadius: BorderRadius.circular(theme.panelBorderRadius),
-        border: Border.all(
-          color: theme.borderColor ?? scheme.outlineVariant,
-        ),
+        border: Border.all(color: theme.borderColor ?? scheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -188,8 +181,9 @@ class _FormioLayoutComponentState extends State<FormioLayoutComponent> {
           const Divider(height: 1),
           Padding(
             padding: theme.panelPadding,
-            child:
-                _buildVerticalChildren(comp.components[safeIndex].components),
+            child: _buildVerticalChildren(
+              comp.components[safeIndex].components,
+            ),
           ),
         ],
       ),
@@ -203,20 +197,22 @@ class _FormioLayoutComponentState extends State<FormioLayoutComponent> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
-      children: comp.tableRows.map((row) {
-        return Padding(
-          padding: EdgeInsetsDirectional.only(bottom: theme.fieldSpacing),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              for (var c = 0; c < row.length; c++) ...<Widget>[
-                Expanded(child: _buildVerticalChildren(row[c])),
-                if (c < row.length - 1) SizedBox(width: theme.columnGap),
-              ],
-            ],
-          ),
-        );
-      }).toList(growable: false),
+      children: comp.tableRows
+          .map((row) {
+            return Padding(
+              padding: EdgeInsetsDirectional.only(bottom: theme.fieldSpacing),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  for (var c = 0; c < row.length; c++) ...<Widget>[
+                    Expanded(child: _buildVerticalChildren(row[c])),
+                    if (c < row.length - 1) SizedBox(width: theme.columnGap),
+                  ],
+                ],
+              ),
+            );
+          })
+          .toList(growable: false),
     );
   }
 
@@ -246,8 +242,8 @@ class _FormioLayoutComponentState extends State<FormioLayoutComponent> {
     final label = comp.label.trim().isNotEmpty
         ? comp.label
         : (comp.action == 'reset'
-            ? ctx.localizations.resetLabel
-            : ctx.localizations.submitLabel);
+              ? ctx.localizations.resetLabel
+              : ctx.localizations.submitLabel);
 
     void handleTap() {
       switch (comp.action) {

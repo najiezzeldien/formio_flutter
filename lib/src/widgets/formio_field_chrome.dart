@@ -31,7 +31,8 @@ class FormioFieldChrome extends StatelessWidget {
   Widget build(BuildContext context) {
     final formTheme = FormioTheme.of(context);
     final materialTheme = Theme.of(context);
-    final showLabel = !suppressLabel &&
+    final showLabel =
+        !suppressLabel &&
         !component.hideLabel &&
         component.label.trim().isNotEmpty;
 
@@ -46,7 +47,8 @@ class FormioFieldChrome extends StatelessWidget {
               Flexible(
                 child: Text(
                   component.label,
-                  style: formTheme.labelTextStyle ??
+                  style:
+                      formTheme.labelTextStyle ??
                       materialTheme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
@@ -57,7 +59,8 @@ class FormioFieldChrome extends StatelessWidget {
                 Text(
                   '*',
                   style: TextStyle(
-                    color: formTheme.requiredIndicatorColor ??
+                    color:
+                        formTheme.requiredIndicatorColor ??
                         materialTheme.colorScheme.error,
                     fontWeight: FontWeight.w700,
                   ),
@@ -84,7 +87,8 @@ class FormioFieldChrome extends StatelessWidget {
           const SizedBox(height: 5),
           Text(
             component.description,
-            style: formTheme.descriptionTextStyle ??
+            style:
+                formTheme.descriptionTextStyle ??
                 materialTheme.textTheme.bodySmall,
           ),
         ],
@@ -102,7 +106,8 @@ class FormioFieldChrome extends StatelessWidget {
               Expanded(
                 child: Text(
                   errorText!,
-                  style: formTheme.errorTextStyle ??
+                  style:
+                      formTheme.errorTextStyle ??
                       materialTheme.textTheme.bodySmall?.copyWith(
                         color: materialTheme.colorScheme.error,
                         fontWeight: FontWeight.w600,

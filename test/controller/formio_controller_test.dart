@@ -54,51 +54,54 @@ void main() {
       });
     });
 
-    test('notifies ONLY the mutated field and its dependents (O(1) isolation)',
-        () {
-      final controller = FormioController(schema: schema);
-      addTearDown(controller.dispose);
+    test(
+      'notifies ONLY the mutated field and its dependents (O(1) isolation)',
+      () {
+        final controller = FormioController(schema: schema);
+        addTearDown(controller.dispose);
 
-      var firstNameNotifications = 0;
-      var unrelatedNotifications = 0;
+        var firstNameNotifications = 0;
+        var unrelatedNotifications = 0;
 
-      controller.fieldListenable('firstName').addListener(() {
-        firstNameNotifications++;
-      });
-      controller.fieldListenable('unrelatedNotes').addListener(() {
-        unrelatedNotifications++;
-      });
+        controller.fieldListenable('firstName').addListener(() {
+          firstNameNotifications++;
+        });
+        controller.fieldListenable('unrelatedNotes').addListener(() {
+          unrelatedNotifications++;
+        });
 
-      controller.setValue('firstName', 'Naji');
+        controller.setValue('firstName', 'Naji');
 
-      expect(firstNameNotifications, equals(1));
-      expect(unrelatedNotifications, equals(0));
-      expect(controller.getValue('vat').toString(), equals('15'));
-    });
+        expect(firstNameNotifications, equals(1));
+        expect(unrelatedNotifications, equals(0));
+        expect(controller.getValue('vat').toString(), equals('15'));
+      },
+    );
 
     test(
-        'hides conditional fields and omits clearOnHide values from submission',
-        () {
-      final controller = FormioController(
-        schema: schema,
-        initialData: const <String, Object?>{
-          'firstName': 'Naji',
-          'entityType': 'corporate',
-          'taxNumber': '300000000000003',
-        },
-      );
-      addTearDown(controller.dispose);
+      'hides conditional fields and omits clearOnHide values from submission',
+      () {
+        final controller = FormioController(
+          schema: schema,
+          initialData: const <String, Object?>{
+            'firstName': 'Naji',
+            'entityType': 'corporate',
+            'taxNumber': '300000000000003',
+          },
+        );
+        addTearDown(controller.dispose);
 
-      expect(controller.stateOf('taxNumber').isVisible, isTrue);
-      expect(
-        controller.toSubmissionMap()['taxNumber'],
-        equals('300000000000003'),
-      );
+        expect(controller.stateOf('taxNumber').isVisible, isTrue);
+        expect(
+          controller.toSubmissionMap()['taxNumber'],
+          equals('300000000000003'),
+        );
 
-      controller.setValue('entityType', 'individual');
-      expect(controller.stateOf('taxNumber').isVisible, isFalse);
-      expect(controller.toSubmissionMap().containsKey('taxNumber'), isFalse);
-      expect(controller.validateAll().isValid, isTrue);
-    });
+        controller.setValue('entityType', 'individual');
+        expect(controller.stateOf('taxNumber').isVisible, isFalse);
+        expect(controller.toSubmissionMap().containsKey('taxNumber'), isFalse);
+        expect(controller.validateAll().isValid, isTrue);
+      },
+    );
   });
 }

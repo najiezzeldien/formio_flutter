@@ -5,10 +5,7 @@ import 'package:material_ui/material_ui.dart';
 /// [FormioComponentRegistry.withKeyBuilder] to showcase 1-line UI overrides.
 class StarRatingField extends StatelessWidget {
   /// Creates a star rating field bound to [contextData].
-  const StarRatingField({
-    required this.contextData,
-    super.key,
-  });
+  const StarRatingField({required this.contextData, super.key});
 
   /// Form.io component build context supplying current rating and `onChanged`.
   final FormioComponentBuildContext contextData;
@@ -16,8 +13,10 @@ class StarRatingField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final raw = contextData.fieldState.value;
-    final currentRating =
-        (int.tryParse(raw?.toString() ?? '') ?? 0).clamp(0, 5);
+    final currentRating = (int.tryParse(raw?.toString() ?? '') ?? 0).clamp(
+      0,
+      5,
+    );
     final scheme = Theme.of(context).colorScheme;
 
     return FormioFieldChrome(
@@ -74,9 +73,9 @@ class StarRatingField extends StatelessWidget {
                 '${WesternDigitsNormalizer.normalize(currentRating.toString())} / 5',
                 textDirection: TextDirection.ltr,
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: scheme.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],

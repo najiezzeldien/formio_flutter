@@ -43,8 +43,9 @@ class _FormioShowcaseAppState extends State<FormioShowcaseApp> {
 
   void _toggleThemeMode() {
     setState(() {
-      _themeMode =
-          _themeMode == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+      _themeMode = _themeMode == ThemeMode.light
+          ? ThemeMode.dark
+          : ThemeMode.light;
     });
   }
 
@@ -329,10 +330,8 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
           Expanded(
             child: Text(
               message,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurface,
-                    height: 1.4,
-                  ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurface, height: 1.4),
             ),
           ),
         ],
@@ -350,10 +349,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
       key: ValueKey<String>('enterprise_sliver_$lang'),
       slivers: <Widget>[
         SliverToBoxAdapter(
-          child: _buildInfoBanner(
-            loc.enterpriseBanner,
-            Icons.bolt_rounded,
-          ),
+          child: _buildInfoBanner(loc.enterpriseBanner, Icons.bolt_rounded),
         ),
         FormioForm.sliver(
           schema: schema,
@@ -397,30 +393,30 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
     final schema = DemoSchemas.customRegistrySchema(lang);
     final customRegistry = FormioComponentRegistry.defaults
         .withKeyBuilder(
-      'satisfactionRating',
-      (ctx) => StarRatingField(contextData: ctx),
-    )
+          'satisfactionRating',
+          (ctx) => StarRatingField(contextData: ctx),
+        )
         .withKeyBuilder('priorityLevel', (ctx) {
-      final current = ctx.fieldState.value?.toString() ?? 'standard';
-      return FormioFieldChrome(
-        component: ctx.component,
-        errorText: ctx.fieldState.errorText,
-        child: SegmentedButton<String>(
-          segments: ctx.component.options
-              .map(
-                (o) => ButtonSegment<String>(
-                  value: o.value.toString(),
-                  label: Text(o.label),
-                ),
-              )
-              .toList(growable: false),
-          selected: <String>{current},
-          onSelectionChanged: ctx.isReadOnly
-              ? null
-              : (selection) => ctx.onChanged(selection.first),
-        ),
-      );
-    });
+          final current = ctx.fieldState.value?.toString() ?? 'standard';
+          return FormioFieldChrome(
+            component: ctx.component,
+            errorText: ctx.fieldState.errorText,
+            child: SegmentedButton<String>(
+              segments: ctx.component.options
+                  .map(
+                    (o) => ButtonSegment<String>(
+                      value: o.value.toString(),
+                      label: Text(o.label),
+                    ),
+                  )
+                  .toList(growable: false),
+              selected: <String>{current},
+              onSelectionChanged: ctx.isReadOnly
+                  ? null
+                  : (selection) => ctx.onChanged(selection.first),
+            ),
+          );
+        });
 
     return Column(
       key: ValueKey<String>('custom_registry_$lang'),
@@ -487,9 +483,8 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
           padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
           child: Text(
             loc.editLiveSchema,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
         Padding(
@@ -511,13 +506,14 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
           child: FilledButton.icon(
             onPressed: () {
               try {
-                final parsed =
-                    FormioSchema.fromJsonString(_liveJsonController.text);
+                final parsed = FormioSchema.fromJsonString(
+                  _liveJsonController.text,
+                );
                 setState(() => _customPlaygroundSchema = parsed);
               } on FormatException {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(loc.invalidJsonMessage)),
-                );
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(loc.invalidJsonMessage)));
               }
             },
             icon: const Icon(Icons.play_arrow_rounded),

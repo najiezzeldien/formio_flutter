@@ -70,17 +70,14 @@ class FormioWizardStepper extends StatelessWidget {
                               activeStep + 1,
                               pages.length,
                             ),
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                   ),
                   Text(
                     loc.formatStepIndicator(activeStep + 1, pages.length),
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: primary,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(color: primary, fontWeight: FontWeight.w700),
                   ),
                 ],
               ),
@@ -123,8 +120,8 @@ class FormioWizardStepper extends StatelessWidget {
                             color: current
                                 ? primary
                                 : (completed
-                                    ? primary.withValues(alpha: 0.12)
-                                    : scheme.surfaceContainerLow),
+                                      ? primary.withValues(alpha: 0.12)
+                                      : scheme.surfaceContainerLow),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -158,8 +155,8 @@ class FormioWizardStepper extends StatelessWidget {
                                     color: current
                                         ? scheme.onPrimary
                                         : (completed
-                                            ? primary
-                                            : scheme.onSurfaceVariant),
+                                              ? primary
+                                              : scheme.onSurfaceVariant),
                                   ),
                                 ),
                               ],
@@ -204,8 +201,8 @@ class FormioWizardStepper extends StatelessWidget {
               child: FilledButton.icon(
                 onPressed: controller.readOnly
                     ? (isLast
-                        ? null
-                        : () => controller.nextWizardStep(localizations: loc))
+                          ? null
+                          : () => controller.nextWizardStep(localizations: loc))
                     : () {
                         if (isLast) {
                           onSubmit();

@@ -5,33 +5,35 @@ void main() {
   group('JsonLogicEvaluator', () {
     const evaluator = JsonLogicEvaluator();
 
-    test('evaluates nested var, exact decimal arithmetic, and conditionals',
-        () {
-      final rule = <String, Object?>{
-        'if': <Object?>[
-          <String, Object?>{
-            '>=': <Object?>[
-              <String, Object?>{
-                '*': <Object?>[
-                  <String, Object?>{'var': 'data.price'},
-                  <String, Object?>{'var': 'data.qty'},
-                ],
-              },
-              1000,
-            ],
-          },
-          'enterprise',
-          'standard',
-        ],
-      };
+    test(
+      'evaluates nested var, exact decimal arithmetic, and conditionals',
+      () {
+        final rule = <String, Object?>{
+          'if': <Object?>[
+            <String, Object?>{
+              '>=': <Object?>[
+                <String, Object?>{
+                  '*': <Object?>[
+                    <String, Object?>{'var': 'data.price'},
+                    <String, Object?>{'var': 'data.qty'},
+                  ],
+                },
+                1000,
+              ],
+            },
+            'enterprise',
+            'standard',
+          ],
+        };
 
-      expect(
-        evaluator.evaluate(rule, <String, Object?>{
-          'data': <String, Object?>{'price': '250.50', 'qty': 4},
-        }),
-        equals('enterprise'),
-      );
-    });
+        expect(
+          evaluator.evaluate(rule, <String, Object?>{
+            'data': <String, Object?>{'price': '250.50', 'qty': 4},
+          }),
+          equals('enterprise'),
+        );
+      },
+    );
 
     test('supports higher-order array operations (all, some, filter)', () {
       final rule = <String, Object?>{
@@ -74,10 +76,7 @@ void main() {
         'type': 'textfield',
         'key': 'code',
         'label': 'كود التفعيل',
-        'validate': <String, Object?>{
-          'required': true,
-          'minLength': 4,
-        },
+        'validate': <String, Object?>{'required': true, 'minLength': 4},
       });
       final errAr = validator.validate(
         component: comp,

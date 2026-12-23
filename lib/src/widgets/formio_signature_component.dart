@@ -13,10 +13,7 @@ import 'formio_field_chrome.dart';
 /// data URI—consuming minimal RAM without heavy native canvas bridges.
 class FormioSignatureComponent extends StatefulWidget {
   /// Creates a signature pad component.
-  const FormioSignatureComponent({
-    required this.contextData,
-    super.key,
-  });
+  const FormioSignatureComponent({required this.contextData, super.key});
 
   /// Component build context supplying schema, state, theme, and callbacks.
   final FormioComponentBuildContext contextData;
@@ -58,10 +55,12 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
       widget.contextData.onChanged(null);
       return;
     }
-    final width =
-        WesternDigitsNormalizer.normalize(_canvasSize.width.round().toString());
+    final width = WesternDigitsNormalizer.normalize(
+      _canvasSize.width.round().toString(),
+    );
     final height = WesternDigitsNormalizer.normalize(
-        _canvasSize.height.round().toString());
+      _canvasSize.height.round().toString(),
+    );
     final pathBuffer = StringBuffer();
     for (final stroke in _strokes) {
       if (stroke.isEmpty) continue;
@@ -75,7 +74,8 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
       }
       pathBuffer.write(' ');
     }
-    final svg = '<svg xmlns="http://www.w3.org/2000/svg" '
+    final svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" '
         'width="$width" height="$height" viewBox="0 0 $width $height">'
         '<path d="${pathBuffer.toString().trim()}" '
         'fill="none" stroke="#111827" stroke-width="2.2" '
@@ -93,7 +93,8 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
   Widget build(BuildContext context) {
     final ctx = widget.contextData;
     final scheme = Theme.of(context).colorScheme;
-    final hasExistingValue = ctx.fieldState.value != null &&
+    final hasExistingValue =
+        ctx.fieldState.value != null &&
         ctx.fieldState.value.toString().isNotEmpty;
     final hasError = ctx.fieldState.errorText != null;
 
@@ -137,9 +138,8 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
                 child: Center(
                   child: Text(
                     ctx.localizations.signatureHint,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: scheme.onSurfaceVariant),
                   ),
                 ),
               ),
@@ -171,10 +171,7 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
 }
 
 class _SignaturePainter extends CustomPainter {
-  const _SignaturePainter({
-    required this.strokes,
-    required this.inkColor,
-  });
+  const _SignaturePainter({required this.strokes, required this.inkColor});
 
   final List<List<Offset>> strokes;
   final Color inkColor;

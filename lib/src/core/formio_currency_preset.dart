@@ -78,10 +78,10 @@ class FormioCurrencyPreset {
       'USD' => usd,
       'EUR' => eur,
       _ => FormioCurrencyPreset(
-          code: normalized.isEmpty ? 'SAR' : normalized,
-          symbol: normalized.isEmpty ? 'SAR' : normalized,
-          decimalDigits: 2,
-        ),
+        code: normalized.isEmpty ? 'SAR' : normalized,
+        symbol: normalized.isEmpty ? 'SAR' : normalized,
+        decimalDigits: 2,
+      ),
     };
     if (overrideDecimalDigits == null ||
         overrideDecimalDigits == base.decimalDigits) {

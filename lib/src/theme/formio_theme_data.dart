@@ -136,11 +136,13 @@ class FormioThemeData with Diagnosticable {
       fillColor: enabled ? fill : scheme.onSurface.withValues(alpha: 0.04),
       hintText: (hintText != null && hintText.isNotEmpty) ? hintText : null,
       prefixIcon: prefixIcon,
-      prefixText:
-          (prefixText != null && prefixText.isNotEmpty) ? '$prefixText ' : null,
+      prefixText: (prefixText != null && prefixText.isNotEmpty)
+          ? '$prefixText '
+          : null,
       suffixIcon: suffixIcon,
-      suffixText:
-          (suffixText != null && suffixText.isNotEmpty) ? ' $suffixText' : null,
+      suffixText: (suffixText != null && suffixText.isNotEmpty)
+          ? ' $suffixText'
+          : null,
       contentPadding: contentPadding,
       border: OutlineInputBorder(
         borderRadius: radius,
@@ -162,9 +164,7 @@ class FormioThemeData with Diagnosticable {
       ),
       disabledBorder: OutlineInputBorder(
         borderRadius: radius,
-        borderSide: BorderSide(
-          color: activeBorder.withValues(alpha: 0.5),
-        ),
+        borderSide: BorderSide(color: activeBorder.withValues(alpha: 0.5)),
       ),
     );
   }

@@ -85,15 +85,15 @@ class FormioFieldState {
 
   @override
   int get hashCode => Object.hash(
-        value is List || value is Map ? value.toString() : value,
-        errorText,
-        isVisible,
-        isDisabled,
-        isTouched,
-        isDirty,
-        isLoadingOptions,
-        remoteOptions == null ? null : Object.hashAll(remoteOptions!),
-      );
+    value is List || value is Map ? value.toString() : value,
+    errorText,
+    isVisible,
+    isDisabled,
+    isTouched,
+    isDirty,
+    isLoadingOptions,
+    remoteOptions == null ? null : Object.hashAll(remoteOptions!),
+  );
 
   static bool _deepValueEquals(Object? a, Object? b) {
     if (identical(a, b)) return true;

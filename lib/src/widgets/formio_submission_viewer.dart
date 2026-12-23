@@ -46,8 +46,9 @@ class FormioSubmissionViewer extends StatelessWidget {
       try {
         final decoded = jsonDecode(trimmed);
         if (decoded is Map) {
-          final inner =
-              decoded['data'] is Map ? decoded['data'] as Map : decoded;
+          final inner = decoded['data'] is Map
+              ? decoded['data'] as Map
+              : decoded;
           parsed = inner.map(
             (k, v) => MapEntry<String, Object?>(k.toString(), v),
           );
@@ -85,8 +86,9 @@ class FormioSubmissionViewer extends StatelessWidget {
   /// Outer padding around the viewer container.
   final EdgeInsetsGeometry padding;
 
-  static final RegExp _isoTimestampRegex =
-      RegExp(r'^\d{4}-\d{2}-\d{2}(?:T|\s)\d{2}:\d{2}');
+  static final RegExp _isoTimestampRegex = RegExp(
+    r'^\d{4}-\d{2}-\d{2}(?:T|\s)\d{2}:\d{2}',
+  );
   static final RegExp _isoDateOnlyRegex = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
   @override
@@ -113,9 +115,8 @@ class FormioSubmissionViewer extends StatelessWidget {
           ),
           child: Text(
             loc.emptySubmissionLabel,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ),
       );
@@ -175,9 +176,9 @@ class FormioSubmissionViewer extends StatelessWidget {
                     Text(
                       node.label,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: formTheme.primaryColor ?? scheme.primary,
-                          ),
+                        fontWeight: FontWeight.w700,
+                        color: formTheme.primaryColor ?? scheme.primary,
+                      ),
                     ),
                     const SizedBox(height: 10),
                     const Divider(height: 1),
@@ -204,9 +205,7 @@ class FormioSubmissionViewer extends StatelessWidget {
       if (node.isRepeatingGrid) {
         final rawRows = data[node.key];
         if (rawRows is! List || rawRows.isEmpty) continue;
-        widgets.add(
-          _buildGridSummary(context, node, rawRows, loc),
-        );
+        widgets.add(_buildGridSummary(context, node, rawRows, loc));
         continue;
       }
 
@@ -216,8 +215,9 @@ class FormioSubmissionViewer extends StatelessWidget {
       final formatted = _formatSchemaValue(node, rawValue, loc);
       if (hideEmptyFields && formatted.isEmpty) continue;
 
-      final label =
-          node.label.trim().isNotEmpty ? node.label : _humanizeKey(node.key);
+      final label = node.label.trim().isNotEmpty
+          ? node.label
+          : _humanizeKey(node.key);
       widgets.add(_buildKeyValueRow(context, label, formatted));
     }
 
@@ -269,9 +269,9 @@ class FormioSubmissionViewer extends StatelessWidget {
                 '#${WesternDigitsNormalizer.normalize((i + 1).toString())}',
                 textDirection: TextDirection.ltr,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: formTheme.primaryColor ?? scheme.primary,
-                    ),
+                  fontWeight: FontWeight.w700,
+                  color: formTheme.primaryColor ?? scheme.primary,
+                ),
               ),
               const SizedBox(height: 6),
               ...cellRows,
@@ -289,9 +289,8 @@ class FormioSubmissionViewer extends StatelessWidget {
         children: <Widget>[
           Text(
             grid.label.trim().isNotEmpty ? grid.label : _humanizeKey(grid.key),
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
           ...rowCards,
         ],
@@ -346,9 +345,9 @@ class FormioSubmissionViewer extends StatelessWidget {
             child: Text(
               label,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -358,9 +357,9 @@ class FormioSubmissionViewer extends StatelessWidget {
               value,
               textAlign: TextAlign.end,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
+                color: scheme.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -397,18 +396,21 @@ class FormioSubmissionViewer extends StatelessWidget {
     }
     if (node.type == 'select' || node.type == 'radio') {
       if (raw is List) {
-        final mapped = raw.map((item) {
-          final match = node.options
-              .where((o) => o.value.toString() == item.toString())
-              .firstOrNull;
-          return match?.label ?? item.toString();
-        }).where((s) => s.trim().isNotEmpty);
+        final mapped = raw
+            .map((item) {
+              final match = node.options
+                  .where((o) => o.value.toString() == item.toString())
+                  .firstOrNull;
+              return match?.label ?? item.toString();
+            })
+            .where((s) => s.trim().isNotEmpty);
         return WesternDigitsNormalizer.normalize(mapped.join(' • '));
       }
       final str = raw.toString();
       if (str.trim().isEmpty) return '';
-      final match =
-          node.options.where((o) => o.value.toString() == str).firstOrNull;
+      final match = node.options
+          .where((o) => o.value.toString() == str)
+          .firstOrNull;
       return WesternDigitsNormalizer.normalize(match?.label ?? str);
     }
     if (node.type == 'selectboxes' && raw is Map) {
@@ -475,8 +477,10 @@ class FormioSubmissionViewer extends StatelessWidget {
       final dec = FormioDecimal.tryParse(raw);
       if (dec != null) {
         return dec.format(
-            thousandSeparator:
-                dec.unscaled.abs() > BigInt.from(99999999) ? '' : ',');
+          thousandSeparator: dec.unscaled.abs() > BigInt.from(99999999)
+              ? ''
+              : ',',
+        );
       }
     }
 

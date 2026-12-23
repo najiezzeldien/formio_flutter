@@ -48,11 +48,11 @@ class FormioFileData {
 
   /// Serializes this file descriptor into a Form.io-compatible JSON map.
   Map<String, Object?> toJson() => <String, Object?>{
-        'name': name,
-        'originalName': name,
-        'size': sizeBytes,
-        'type': mimeType,
-        'storage': storage,
-        if (url != null) 'url': url,
-      };
+    'name': name,
+    'originalName': name,
+    'size': sizeBytes,
+    'type': mimeType,
+    'storage': storage,
+    if (url != null) 'url': url,
+  };
 }

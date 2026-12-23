@@ -9,10 +9,7 @@ import 'formio_field_chrome.dart';
 /// to `FormioFileAdapter`.
 class FormioFileComponent extends StatelessWidget {
   /// Creates a file attachment Form.io component.
-  const FormioFileComponent({
-    required this.contextData,
-    super.key,
-  });
+  const FormioFileComponent({required this.contextData, super.key});
 
   /// Component build context supplying schema, state, adapter, and callbacks.
   final FormioComponentBuildContext contextData;
@@ -108,7 +105,8 @@ class FormioFileComponent extends StatelessWidget {
               return Padding(
                 padding: const EdgeInsetsDirectional.only(bottom: 6),
                 child: Material(
-                  color: contextData.theme.surfaceColor ??
+                  color:
+                      contextData.theme.surfaceColor ??
                       scheme.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(
                     contextData.theme.inputBorderRadius,
@@ -120,7 +118,8 @@ class FormioFileComponent extends StatelessWidget {
                         contextData.theme.inputBorderRadius,
                       ),
                       side: BorderSide(
-                        color: contextData.theme.borderColor ??
+                        color:
+                            contextData.theme.borderColor ??
                             scheme.outlineVariant,
                       ),
                     ),

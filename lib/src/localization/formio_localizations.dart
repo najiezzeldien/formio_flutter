@@ -117,8 +117,10 @@ class FormioLocalizations {
   /// Resolves the active [FormioLocalizations] for [context], falling back to
   /// [ar] or [en] based on the ambient [Locale] when no delegate is registered.
   static FormioLocalizations of(BuildContext context) {
-    final provided =
-        Localizations.of<FormioLocalizations>(context, FormioLocalizations);
+    final provided = Localizations.of<FormioLocalizations>(
+      context,
+      FormioLocalizations,
+    );
     if (provided != null) {
       return provided;
     }
@@ -235,7 +237,9 @@ class FormioLocalizations {
   /// Formats a bounded error [template] with [fieldName] and [limit] in Western
   /// numerals (`0123456789`).
   String formatLimitError(String template, String fieldName, Object limit) =>
-      template.replaceAll('{field}', fieldName).replaceAll(
+      template
+          .replaceAll('{field}', fieldName)
+          .replaceAll(
             '{limit}',
             WesternDigitsNormalizer.normalize(limit.toString()),
           );

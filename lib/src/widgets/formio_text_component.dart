@@ -105,8 +105,9 @@ class _FormioTextComponentState extends State<FormioTextComponent> {
         readOnly: ctx.isReadOnly,
         obscureText: isPassword && _obscurePassword,
         keyboardType: keyboardType,
-        textInputAction:
-            isMultiline ? TextInputAction.newline : TextInputAction.next,
+        textInputAction: isMultiline
+            ? TextInputAction.newline
+            : TextInputAction.next,
         minLines: isMultiline ? comp.rowsCount : 1,
         maxLines: isMultiline ? comp.rowsCount + 3 : 1,
         inputFormatters: formatters,

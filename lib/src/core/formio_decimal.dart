@@ -162,9 +162,9 @@ class FormioDecimal implements Comparable<FormioDecimal> {
 
   /// Multiplies this decimal by [other].
   FormioDecimal operator *(FormioDecimal other) => FormioDecimal._(
-        _unscaled * other._unscaled,
-        _scale + other._scale,
-      )._trimTrailingZeros();
+    _unscaled * other._unscaled,
+    _scale + other._scale,
+  )._trimTrailingZeros();
 
   /// Divides this decimal by [other] quantized to [scale] fractional digits
   /// using [roundingMode].
@@ -183,8 +183,9 @@ class FormioDecimal implements Comparable<FormioDecimal> {
     }
     final shift = scale + other._scale - _scale;
     final numerator = shift >= 0 ? _unscaled * _pow10(shift) : _unscaled;
-    final denominator =
-        shift >= 0 ? other._unscaled : other._unscaled * _pow10(-shift);
+    final denominator = shift >= 0
+        ? other._unscaled
+        : other._unscaled * _pow10(-shift);
 
     final quotient = _divideRounded(numerator, denominator, roundingMode);
     return FormioDecimal._(quotient, scale)._trimTrailingZeros();
@@ -284,8 +285,10 @@ class FormioDecimal implements Comparable<FormioDecimal> {
     int decimalDigits = 2,
     FormioRoundingMode roundingMode = FormioRoundingMode.awayFromZero,
   }) {
-    final quantized =
-        round(decimalDigits: decimalDigits, roundingMode: roundingMode);
+    final quantized = round(
+      decimalDigits: decimalDigits,
+      roundingMode: roundingMode,
+    );
     return quantized._upscale(decimalDigits);
   }
 
