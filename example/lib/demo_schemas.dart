@@ -63,8 +63,22 @@ abstract final class DemoSchemas {
     'Product Design & UX': 'تصميم المنتجات وتجربة المستخدم',
   };
 
+  static final Map<String, FormioSchema> _enterpriseCache =
+      <String, FormioSchema>{};
+  static final Map<String, FormioSchema> _wizardCache =
+      <String, FormioSchema>{};
+  static final Map<String, FormioSchema> _customRegistryCache =
+      <String, FormioSchema>{};
+
   /// Returns the flagship Enterprise Form.io schema localized for [languageCode].
   static FormioSchema enterpriseSchema(String languageCode) {
+    return _enterpriseCache.putIfAbsent(
+      languageCode,
+      () => _buildEnterpriseSchema(languageCode),
+    );
+  }
+
+  static FormioSchema _buildEnterpriseSchema(String languageCode) {
     final base = FormioSchema.fromJson(const <String, Object?>{
       'title': 'Enterprise Purchase & ZATCA Request',
       'display': 'form',
@@ -298,6 +312,13 @@ abstract final class DemoSchemas {
 
   /// Returns a 3-step Wizard schema localized for [languageCode].
   static FormioSchema wizardSchema(String languageCode) {
+    return _wizardCache.putIfAbsent(
+      languageCode,
+      () => _buildWizardSchema(languageCode),
+    );
+  }
+
+  static FormioSchema _buildWizardSchema(String languageCode) {
     final base = FormioSchema.fromJson(const <String, Object?>{
       'title': 'Employee Onboarding Wizard',
       'display': 'wizard',
@@ -398,6 +419,13 @@ abstract final class DemoSchemas {
 
   /// Returns a schema demonstrating `FormioComponentRegistry` UI overrides.
   static FormioSchema customRegistrySchema(String languageCode) {
+    return _customRegistryCache.putIfAbsent(
+      languageCode,
+      () => _buildCustomRegistrySchema(languageCode),
+    );
+  }
+
+  static FormioSchema _buildCustomRegistrySchema(String languageCode) {
     final base = FormioSchema.fromJson(const <String, Object?>{
       'title': 'Service Feedback',
       'display': 'form',

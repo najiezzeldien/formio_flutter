@@ -29,7 +29,7 @@ class FormioShowcaseApp extends StatefulWidget {
 }
 
 class _FormioShowcaseAppState extends State<FormioShowcaseApp> {
-  Locale _locale = const Locale('ar');
+  Locale _locale = const Locale('en');
   ThemeMode _themeMode = ThemeMode.light;
   FormioVisualStyle _visualStyle = FormioVisualStyle.adaptive;
 
@@ -117,11 +117,14 @@ class _StudioHomeScreen extends StatefulWidget {
 
 class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   int _tabIndex = 0;
+  final Set<int> _visitedTabs = <int>{0};
   bool _viewerUsesSchema = true;
   late final TextEditingController _liveJsonController;
+  final ValueNotifier<String?> _draftBadgeNotifier = ValueNotifier<String?>(
+    null,
+  );
   FormioSchema? _customPlaygroundSchema;
   Map<String, Object?> _lastSubmittedPayload = DemoSchemas.sampleSubmissionData;
-  String? _draftBadgeText;
 
   @override
   void initState() {
@@ -153,6 +156,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
 
   @override
   void dispose() {
+    _draftBadgeNotifier.dispose();
     _liveJsonController.dispose();
     super.dispose();
   }
@@ -223,20 +227,27 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
         appBar: AppBar(
           title: Text(loc.appTitle),
           actions: <Widget>[
-            if (_draftBadgeText != null)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 6),
-                  child: Chip(
-                    visualDensity: VisualDensity.compact,
-                    avatar: const Icon(Icons.cloud_done_outlined, size: 16),
-                    label: Text(
-                      _draftBadgeText!,
-                      style: const TextStyle(fontSize: 11),
+            ValueListenableBuilder<String?>(
+              valueListenable: _draftBadgeNotifier,
+              builder: (badgeContext, draftBadgeText, _) {
+                if (draftBadgeText == null) {
+                  return const SizedBox.shrink();
+                }
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: Chip(
+                      visualDensity: VisualDensity.compact,
+                      avatar: const Icon(Icons.cloud_done_outlined, size: 16),
+                      label: Text(
+                        draftBadgeText,
+                        style: const TextStyle(fontSize: 11),
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
+            ),
             IconButton(
               tooltip: loc.toggleVisualStyleTooltip,
               onPressed: widget.onToggleVisualStyle,
@@ -275,16 +286,25 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
               index: _tabIndex,
               children: <Widget>[
                 _buildEnterpriseSliverTab(loc, lang, adapters),
-                _buildWizardTab(loc, lang),
-                _buildCustomRegistryTab(loc, lang),
-                _buildViewerAndPlaygroundTab(loc, lang),
+                _visitedTabs.contains(1)
+                    ? _buildWizardTab(loc, lang)
+                    : const SizedBox.shrink(),
+                _visitedTabs.contains(2)
+                    ? _buildCustomRegistryTab(loc, lang)
+                    : const SizedBox.shrink(),
+                _visitedTabs.contains(3)
+                    ? _buildViewerAndPlaygroundTab(loc, lang)
+                    : const SizedBox.shrink(),
               ],
             ),
           ),
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tabIndex,
-          onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+          onDestinationSelected: (idx) => setState(() {
+            _tabIndex = idx;
+            _visitedTabs.add(idx);
+          }),
           destinations: <NavigationDestination>[
             NavigationDestination(
               icon: const Icon(Icons.assignment_outlined),
@@ -361,7 +381,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
               draft.length.toString(),
             );
             if (mounted) {
-              setState(() => _draftBadgeText = loc.draftSavedToast(count));
+              _draftBadgeNotifier.value = loc.draftSavedToast(count);
             }
           },
           onValidationFailed: _showValidationSnackBar,
