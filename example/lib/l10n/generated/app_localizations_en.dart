@@ -50,10 +50,10 @@ class ExampleLocalizationsEn extends ExampleLocalizations {
       'Zero-Latency FormioSubmissionViewer: toggle between raw Fallback mode (before schema arrives) and Schema-enriched mode, or edit the JSON schema live.';
 
   @override
-  String get showWithSchema => 'Schema-Enriched Mode';
+  String get showWithSchema => 'With schema';
 
   @override
-  String get showRawFallback => 'Zero-Schema Fallback Mode';
+  String get showRawFallback => 'Raw data';
 
   @override
   String get editLiveSchema => 'Live JSON Schema Playground';

@@ -65,6 +65,29 @@ abstract final class DemoSchemas {
 
   static final Map<String, FormioSchema> _enterpriseCache =
       <String, FormioSchema>{};
+
+  static const Map<String, String> _departmentNames = <String, String>{
+    'eng': 'Engineering & Architecture',
+    'fin': 'Finance & ZATCA Compliance',
+    'sec': 'Cloud Infrastructure & Security',
+    'ux': 'Product Design & UX',
+  };
+
+  /// Department catalog served by the demo remote adapter and reused by the
+  /// submission viewer to resolve stored ids into localized labels.
+  static List<FormioSelectOption> departmentOptions(String languageCode) {
+    return _departmentNames.entries
+        .map(
+          (entry) => FormioSelectOption(
+            value: entry.key,
+            label: languageCode == 'ar'
+                ? (arabicSchemaDictionary[entry.value] ?? entry.value)
+                : entry.value,
+          ),
+        )
+        .toList(growable: false);
+  }
+
   static final Map<String, FormioSchema> _wizardCache =
       <String, FormioSchema>{};
   static final Map<String, FormioSchema> _customRegistryCache =
@@ -479,7 +502,7 @@ abstract final class DemoSchemas {
   /// Sample validated submission payload rendered in `FormioSubmissionViewer`.
   static const Map<String, Object?> sampleSubmissionData = <String, Object?>{
     'fullName': 'Naji Ezzeldien',
-    'workEmail': 'aboalnaja10@gmail.com',
+    'workEmail': 'procurement@example.com',
     'department': 'eng',
     'accountType': 'corporate',
     'commercialRegistration': '1010654321',

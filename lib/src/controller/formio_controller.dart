@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../core/formio_currency_preset.dart';
+import '../core/formio_decimal.dart';
 import '../core/formio_timezone.dart';
 import '../engine/formio_expression_evaluator.dart';
 import '../engine/formio_network_adapter.dart';
@@ -115,7 +117,12 @@ class FormioController extends ChangeNotifier {
     if (newInitialData != null) {
       _initialData = Map<String, Object?>.unmodifiable(newInitialData);
     }
-    _wizardStepNotifier.value = 0;
+    final pageCount = newSchema.wizardPages.length;
+    final preservedStep = _wizardStepNotifier.value;
+    _wizardStepNotifier.value =
+        (newInitialData == null && preservedStep < pageCount)
+        ? preservedStep
+        : 0;
     _hydrateSchema(seed);
     notifyListeners();
   }
@@ -554,6 +561,7 @@ class FormioController extends ChangeNotifier {
     for (var pass = 0; pass < maxPasses; pass++) {
       var anyMutated = false;
       final snapshot = toSubmissionMap();
+      Map<String, Object?>? calcData;
 
       for (final node in _allNodes) {
         if (node.key.isEmpty) continue;
@@ -566,9 +574,10 @@ class FormioController extends ChangeNotifier {
         var nextValue = current.value;
 
         if (nextVisible && node.calculateValue != null) {
-          final computed = _evaluateCalculation(node.calculateValue!, snapshot);
+          calcData ??= _numericTypedData(snapshot);
+          final computed = _evaluateCalculation(node.calculateValue!, calcData);
           if (computed != null) {
-            nextValue = computed;
+            nextValue = _quantizeCalculatedValue(node, computed);
           }
         }
 
@@ -635,6 +644,47 @@ class FormioController extends ChangeNotifier {
       );
     }
     return null;
+  }
+
+  /// Returns [data] with `number` and `currency` values promoted to exact
+  /// [FormioDecimal] instances so expressions such as
+  /// `data.subtotal + data.vatAmount` add numerically instead of concatenating
+  /// the string-encoded monetary values.
+  Map<String, Object?> _numericTypedData(Map<String, Object?> data) {
+    final typed = Map<String, Object?>.of(data);
+    for (final entry in data.entries) {
+      final type = _componentsByKey[entry.key]?.type;
+      if (type != 'number' && type != 'currency') continue;
+      final decimal = FormioDecimal.tryParse(entry.value);
+      if (decimal != null) {
+        typed[entry.key] = decimal;
+      }
+    }
+    return typed;
+  }
+
+  /// Quantizes calculated monetary and fixed-precision numeric results so the
+  /// stored submission value matches the displayed value exactly (for example
+  /// VAT `562.725` becomes `562.73` under the ZATCA `SAR` preset).
+  Object _quantizeCalculatedValue(FormioComponentSchema node, Object computed) {
+    final isCurrency = node.type == 'currency';
+    final isFixedNumber = node.type == 'number' && node.decimalLimit != null;
+    if (!isCurrency && !isFixedNumber) return computed;
+    final decimal = FormioDecimal.tryParse(computed);
+    if (decimal == null) return computed;
+    if (isCurrency) {
+      final preset = FormioCurrencyPreset.fromCode(
+        node.currencyCode,
+        overrideDecimalDigits: node.decimalLimit,
+      );
+      return decimal.format(
+        decimalDigits: preset.decimalDigits,
+        roundingMode: preset.roundingMode,
+      );
+    }
+    final digits = node.decimalLimit!;
+    final formatted = decimal.format(decimalDigits: digits);
+    return digits == 0 ? (int.tryParse(formatted) ?? formatted) : formatted;
   }
 
   Future<void> _fetchRemoteOptions(FormioComponentSchema node) async {

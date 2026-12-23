@@ -173,13 +173,13 @@ abstract class ExampleLocalizations {
   /// No description provided for @showWithSchema.
   ///
   /// In en, this message translates to:
-  /// **'Schema-Enriched Mode'**
+  /// **'With schema'**
   String get showWithSchema;
 
   /// No description provided for @showRawFallback.
   ///
   /// In en, this message translates to:
-  /// **'Zero-Schema Fallback Mode'**
+  /// **'Raw data'**
   String get showRawFallback;
 
   /// No description provided for @editLiveSchema.

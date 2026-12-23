@@ -50,10 +50,10 @@ class ExampleLocalizationsAr extends ExampleLocalizations {
       'عارض الإرساليات الفوري FormioSubmissionViewer: جرّب التبديل بين العرض الفوري بدون Schema والعرض المثرى بالـ Schema، أو عدّل JSON مباشرة.';
 
   @override
-  String get showWithSchema => 'عرض مثرى بالـ Schema';
+  String get showWithSchema => 'مع المخطط';
 
   @override
-  String get showRawFallback => 'عرض فوري بدون Schema';
+  String get showRawFallback => 'بيانات خام';
 
   @override
   String get editLiveSchema => 'مختبر تعديل JSON Schema المباشر';

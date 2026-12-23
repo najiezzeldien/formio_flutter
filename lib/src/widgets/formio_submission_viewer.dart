@@ -9,6 +9,7 @@ import '../core/western_digits_normalizer.dart';
 import '../localization/formio_localizations.dart';
 import '../models/formio_component_schema.dart';
 import '../models/formio_schema.dart';
+import '../models/formio_select_option.dart';
 import '../theme/formio_theme.dart';
 
 /// Zero-latency read-only Form.io submission renderer.
@@ -27,6 +28,7 @@ class FormioSubmissionViewer extends StatelessWidget {
     this.hiddenSystemKeys = const <String>{'submit', 'metadata'},
     this.hideEmptyFields = true,
     this.padding = EdgeInsets.zero,
+    this.optionOverrides = const <String, List<FormioSelectOption>>{},
     super.key,
   });
 
@@ -38,6 +40,8 @@ class FormioSubmissionViewer extends StatelessWidget {
     Set<String> hiddenSystemKeys = const <String>{'submit', 'metadata'},
     bool hideEmptyFields = true,
     EdgeInsetsGeometry padding = EdgeInsets.zero,
+    Map<String, List<FormioSelectOption>> optionOverrides =
+        const <String, List<FormioSelectOption>>{},
     Key? key,
   }) {
     Map<String, Object?> parsed = const <String, Object?>{};
@@ -65,6 +69,7 @@ class FormioSubmissionViewer extends StatelessWidget {
       hiddenSystemKeys: hiddenSystemKeys,
       hideEmptyFields: hideEmptyFields,
       padding: padding,
+      optionOverrides: optionOverrides,
     );
   }
 
@@ -85,6 +90,11 @@ class FormioSubmissionViewer extends StatelessWidget {
 
   /// Outer padding around the viewer container.
   final EdgeInsetsGeometry padding;
+
+  /// Resolved option lists keyed by component `key`, used to translate stored
+  /// values into labels for remote (`dataSrc: 'url'`) selects whose options are
+  /// not embedded in the schema.
+  final Map<String, List<FormioSelectOption>> optionOverrides;
 
   static final RegExp _isoTimestampRegex = RegExp(
     r'^\d{4}-\d{2}-\d{2}(?:T|\s)\d{2}:\d{2}',
@@ -395,10 +405,11 @@ class FormioSubmissionViewer extends StatelessWidget {
       );
     }
     if (node.type == 'select' || node.type == 'radio') {
+      final options = optionOverrides[node.key] ?? node.options;
       if (raw is List) {
         final mapped = raw
             .map((item) {
-              final match = node.options
+              final match = options
                   .where((o) => o.value.toString() == item.toString())
                   .firstOrNull;
               return match?.label ?? item.toString();
@@ -408,9 +419,7 @@ class FormioSubmissionViewer extends StatelessWidget {
       }
       final str = raw.toString();
       if (str.trim().isEmpty) return '';
-      final match = node.options
-          .where((o) => o.value.toString() == str)
-          .firstOrNull;
+      final match = options.where((o) => o.value.toString() == str).firstOrNull;
       return WesternDigitsNormalizer.normalize(match?.label ?? str);
     }
     if (node.type == 'selectboxes' && raw is Map) {
@@ -428,6 +437,17 @@ class FormioSubmissionViewer extends StatelessWidget {
     if (node.type == 'signature') {
       final str = raw.toString().trim();
       return str.startsWith('data:image') ? '✓' : '';
+    }
+    if (node.type == 'file' && raw is List) {
+      final names = raw
+          .map((item) {
+            if (item is Map) {
+              return (item['originalName'] ?? item['name'] ?? '').toString();
+            }
+            return item?.toString() ?? '';
+          })
+          .where((name) => name.trim().isNotEmpty);
+      return names.join(' • ');
     }
     if (node.type == 'datetime' || node.type == 'day') {
       return _formatDateOrRaw(raw.toString(), includeTime: node.enableTime);

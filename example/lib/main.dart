@@ -120,15 +120,18 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   final Set<int> _visitedTabs = <int>{0};
   bool _viewerUsesSchema = true;
   late final TextEditingController _liveJsonController;
-  final ValueNotifier<String?> _draftBadgeNotifier = ValueNotifier<String?>(
-    null,
-  );
+  late final DemoEnvironmentAdapters _adapters;
+  final ValueNotifier<int?> _draftFieldCount = ValueNotifier<int?>(null);
   FormioSchema? _customPlaygroundSchema;
   Map<String, Object?> _lastSubmittedPayload = DemoSchemas.sampleSubmissionData;
 
   @override
   void initState() {
     super.initState();
+    _adapters = DemoEnvironmentAdapters(
+      resolveLanguageCode: () => widget.locale.languageCode,
+      onPreviewFile: _showFilePreview,
+    );
     const initialPlaygroundMap = <String, Object?>{
       'display': 'form',
       'components': <Map<String, Object?>>[
@@ -156,9 +159,17 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
 
   @override
   void dispose() {
-    _draftBadgeNotifier.dispose();
+    _draftFieldCount.dispose();
     _liveJsonController.dispose();
     super.dispose();
+  }
+
+  void _showFilePreview(FormioFileData file) {
+    if (!mounted) return;
+    final loc = ExampleLocalizations.of(context)!;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(loc.sampleFilePicked(file.name))));
   }
 
   void _showSubmissionDialog(Map<String, Object?> payload) {
@@ -210,38 +221,33 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
     final baseTheme = FormioThemeData.fromMaterialTheme(Theme.of(context))
         .copyWith(visualStyle: widget.visualStyle);
 
-    final adapters = DemoEnvironmentAdapters(
-      languageCode: lang,
-      onPreviewFile: (file) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(content: Text(loc.sampleFilePicked(file.name))),
-          );
-      },
-    );
-
     return FormioTheme(
       data: baseTheme,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(loc.appTitle),
+          title: Text(loc.appTitle, overflow: TextOverflow.ellipsis),
           actions: <Widget>[
-            ValueListenableBuilder<String?>(
-              valueListenable: _draftBadgeNotifier,
-              builder: (badgeContext, draftBadgeText, _) {
-                if (draftBadgeText == null) {
+            ValueListenableBuilder<int?>(
+              valueListenable: _draftFieldCount,
+              builder: (badgeContext, fieldCount, _) {
+                if (fieldCount == null) {
                   return const SizedBox.shrink();
                 }
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 6),
-                    child: Chip(
-                      visualDensity: VisualDensity.compact,
-                      avatar: const Icon(Icons.cloud_done_outlined, size: 16),
-                      label: Text(
-                        draftBadgeText,
-                        style: const TextStyle(fontSize: 11),
+                final message = loc.draftSavedToast(
+                  WesternDigitsNormalizer.normalize(fieldCount.toString()),
+                );
+                return Tooltip(
+                  message: message,
+                  triggerMode: TooltipTriggerMode.tap,
+                  child: Semantics(
+                    label: message,
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 8,
+                      ),
+                      child: Icon(
+                        Icons.cloud_done_outlined,
+                        color: Theme.of(badgeContext).colorScheme.primary,
                       ),
                     ),
                   ),
@@ -285,7 +291,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
             child: IndexedStack(
               index: _tabIndex,
               children: <Widget>[
-                _buildEnterpriseSliverTab(loc, lang, adapters),
+                _buildEnterpriseSliverTab(loc, lang),
                 _visitedTabs.contains(1)
                     ? _buildWizardTab(loc, lang)
                     : const SizedBox.shrink(),
@@ -359,14 +365,9 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
     );
   }
 
-  Widget _buildEnterpriseSliverTab(
-    ExampleLocalizations loc,
-    String lang,
-    DemoEnvironmentAdapters adapters,
-  ) {
+  Widget _buildEnterpriseSliverTab(ExampleLocalizations loc, String lang) {
     final schema = DemoSchemas.enterpriseSchema(lang);
     return CustomScrollView(
-      key: ValueKey<String>('enterprise_sliver_$lang'),
       slivers: <Widget>[
         SliverToBoxAdapter(
           child: _buildInfoBanner(loc.enterpriseBanner, Icons.bolt_rounded),
@@ -374,16 +375,9 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
         FormioForm.sliver(
           schema: schema,
           timezone: FormioTimezone.asiaRiyadh,
-          networkAdapter: adapters,
-          fileAdapter: adapters,
-          onDraftChanged: (draft) {
-            final count = WesternDigitsNormalizer.normalize(
-              draft.length.toString(),
-            );
-            if (mounted) {
-              _draftBadgeNotifier.value = loc.draftSavedToast(count);
-            }
-          },
+          networkAdapter: _adapters,
+          fileAdapter: _adapters,
+          onDraftChanged: (draft) => _draftFieldCount.value = draft.length,
           onValidationFailed: _showValidationSnackBar,
           onSubmit: _showSubmissionDialog,
         ),
@@ -394,7 +388,6 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   Widget _buildWizardTab(ExampleLocalizations loc, String lang) {
     final schema = DemoSchemas.wizardSchema(lang);
     return Column(
-      key: ValueKey<String>('wizard_$lang'),
       children: <Widget>[
         _buildInfoBanner(loc.wizardBanner, Icons.account_tree_outlined),
         Expanded(
@@ -439,7 +432,6 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
         });
 
     return Column(
-      key: ValueKey<String>('custom_registry_$lang'),
       children: <Widget>[
         _buildInfoBanner(loc.customBanner, Icons.palette_outlined),
         Expanded(
@@ -466,6 +458,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
             vertical: 8,
           ),
           child: SegmentedButton<bool>(
+            showSelectedIcon: false,
             segments: <ButtonSegment<bool>>[
               ButtonSegment<bool>(
                 value: true,
@@ -490,6 +483,9 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
           ),
           data: _lastSubmittedPayload,
           schema: _viewerUsesSchema ? enterpriseSchema : null,
+          optionOverrides: <String, List<FormioSelectOption>>{
+            'department': DemoSchemas.departmentOptions(lang),
+          },
           timezone: FormioTimezone.asiaRiyadh,
         ),
         const Padding(

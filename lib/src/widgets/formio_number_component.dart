@@ -29,6 +29,10 @@ class FormioNumberComponent extends StatefulWidget {
 
 class _FormioNumberComponentState extends State<FormioNumberComponent> {
   late final TextEditingController _textController;
+  FocusNode? _ownedFocusNode;
+
+  FocusNode get _effectiveFocusNode =>
+      widget.focusNode ?? (_ownedFocusNode ??= FocusNode());
 
   @override
   void initState() {
@@ -36,18 +40,19 @@ class _FormioNumberComponentState extends State<FormioNumberComponent> {
     _textController = TextEditingController(
       text: _formatForInput(widget.contextData.fieldState.value),
     );
-    widget.focusNode?.addListener(_handleFocusChange);
+    _effectiveFocusNode.addListener(_handleFocusChange);
   }
 
   @override
   void didUpdateWidget(covariant FormioNumberComponent oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.focusNode != widget.focusNode) {
-      oldWidget.focusNode?.removeListener(_handleFocusChange);
-      widget.focusNode?.addListener(_handleFocusChange);
+      (oldWidget.focusNode ?? _ownedFocusNode)?.removeListener(
+        _handleFocusChange,
+      );
+      _effectiveFocusNode.addListener(_handleFocusChange);
     }
-    final hasFocus = widget.focusNode?.hasFocus ?? false;
-    if (!hasFocus) {
+    if (!_effectiveFocusNode.hasFocus) {
       final formatted = _formatForInput(widget.contextData.fieldState.value);
       if (formatted != _textController.text) {
         _textController.value = TextEditingValue(
@@ -59,7 +64,7 @@ class _FormioNumberComponentState extends State<FormioNumberComponent> {
   }
 
   void _handleFocusChange() {
-    if (!(widget.focusNode?.hasFocus ?? false)) {
+    if (!_effectiveFocusNode.hasFocus) {
       final formatted = _formatForInput(widget.contextData.fieldState.value);
       if (formatted != _textController.text && mounted) {
         _textController.text = formatted;
@@ -69,7 +74,8 @@ class _FormioNumberComponentState extends State<FormioNumberComponent> {
 
   @override
   void dispose() {
-    widget.focusNode?.removeListener(_handleFocusChange);
+    _effectiveFocusNode.removeListener(_handleFocusChange);
+    _ownedFocusNode?.dispose();
     _textController.dispose();
     super.dispose();
   }
@@ -121,7 +127,7 @@ class _FormioNumberComponentState extends State<FormioNumberComponent> {
       errorText: ctx.fieldState.errorText,
       child: TextField(
         controller: _textController,
-        focusNode: widget.focusNode,
+        focusNode: _effectiveFocusNode,
         enabled: !ctx.isReadOnly,
         readOnly: ctx.isReadOnly,
         textDirection: TextDirection.ltr,

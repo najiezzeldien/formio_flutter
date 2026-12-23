@@ -2,6 +2,16 @@
 
 All notable changes to `formio_flutter` are documented in this file.
 
+## Unreleased
+
+* **Fix:** `number`/`currency` values are now added numerically inside `calculateValue` expressions (`data.subtotal + data.vatAmount` no longer concatenates strings).
+* **Fix:** calculated `currency` values are quantized to their preset (`SAR` 2-decimal `awayFromZero`, `LYD` 3-decimal truncation) so stored values match displayed values.
+* **Fix:** text and number inputs inside `datagrid`/`editgrid` rows keep partially typed decimals instead of reformatting on every keystroke.
+* **Fix:** the signature pad claims the gesture arena immediately, so vertical strokes no longer scroll the enclosing form.
+* **Fix:** `prefix`/`suffix` adornments (such as `+966` or `SAR`) stay visible on empty inputs.
+* **Improvement:** `FormioController.updateSchema` preserves the active wizard step when the new schema has enough pages.
+* **Feature:** `FormioSubmissionViewer.optionOverrides` resolves labels for remote (`dataSrc: 'url'`) selects; `file` values render as attachment names.
+
 ## 1.0.0
 
 * Initial stable release of `formio_flutter` architected by Naji Ezzeldien (`najiezzeldien`).

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/western_digits_normalizer.dart';
@@ -49,6 +50,14 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
       _strokes.last.add(localPosition);
     });
   }
+
+  void _handlePanStart(DragStartDetails details) =>
+      _startStroke(details.localPosition);
+
+  void _handlePanUpdate(DragUpdateDetails details) =>
+      _appendPoint(details.localPosition);
+
+  void _handlePanEnd(DragEndDetails details) => _commitSignature();
 
   void _commitSignature() {
     if (_strokes.isEmpty) {
@@ -118,11 +127,21 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
             LayoutBuilder(
               builder: (boxContext, constraints) {
                 _canvasSize = Size(constraints.maxWidth, constraints.maxHeight);
-                return GestureDetector(
+                return RawGestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onPanStart: (details) => _startStroke(details.localPosition),
-                  onPanUpdate: (details) => _appendPoint(details.localPosition),
-                  onPanEnd: (_) => _commitSignature(),
+                  gestures: <Type, GestureRecognizerFactory>{
+                    _ImmediatePanGestureRecognizer:
+                        GestureRecognizerFactoryWithHandlers<
+                          _ImmediatePanGestureRecognizer
+                        >(_ImmediatePanGestureRecognizer.new, (recognizer) {
+                          final interactive = !ctx.isReadOnly;
+                          recognizer
+                            ..dragStartBehavior = DragStartBehavior.down
+                            ..onStart = interactive ? _handlePanStart : null
+                            ..onUpdate = interactive ? _handlePanUpdate : null
+                            ..onEnd = interactive ? _handlePanEnd : null;
+                        }),
+                  },
                   child: CustomPaint(
                     size: Size.infinite,
                     painter: _SignaturePainter(
@@ -167,6 +186,16 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
         ),
       ),
     );
+  }
+}
+
+/// Pan recognizer that claims the gesture arena on pointer-down so vertical
+/// signature strokes are never stolen by an enclosing scroll view.
+class _ImmediatePanGestureRecognizer extends PanGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
   }
 }
 

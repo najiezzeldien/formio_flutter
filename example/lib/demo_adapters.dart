@@ -6,15 +6,16 @@ import 'demo_schemas.dart';
 /// demonstrating how host apps plug in their own HTTP client and file picker.
 class DemoEnvironmentAdapters
     implements FormioNetworkAdapter, FormioFileAdapter {
-  /// Creates an adapter instance aware of the active [languageCode] and file
-  /// preview callback [onPreviewFile].
+  /// Creates an adapter that resolves the active language lazily through
+  /// [resolveLanguageCode] and reports file taps through [onPreviewFile].
   const DemoEnvironmentAdapters({
-    required this.languageCode,
+    required this.resolveLanguageCode,
     required this.onPreviewFile,
   });
 
-  /// Active ISO 639-1 language code (`ar` or `en`).
-  final String languageCode;
+  /// Returns the active ISO 639-1 language code (`ar` or `en`) at fetch time so
+  /// remote labels follow in-app language switches.
+  final String Function() resolveLanguageCode;
 
   /// Callback invoked when the user taps an attached file row.
   final void Function(FormioFileData file) onPreviewFile;
@@ -26,19 +27,14 @@ class DemoEnvironmentAdapters
     Map<String, String> headers = const <String, String>{},
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 220));
-    String tr(String en) => languageCode == 'ar'
-        ? (DemoSchemas.arabicSchemaDictionary[en] ?? en)
-        : en;
-
-    return <Map<String, Object?>>[
-      <String, Object?>{'id': 'eng', 'name': tr('Engineering & Architecture')},
-      <String, Object?>{'id': 'fin', 'name': tr('Finance & ZATCA Compliance')},
-      <String, Object?>{
-        'id': 'sec',
-        'name': tr('Cloud Infrastructure & Security'),
-      },
-      <String, Object?>{'id': 'ux', 'name': tr('Product Design & UX')},
-    ];
+    return DemoSchemas.departmentOptions(resolveLanguageCode())
+        .map(
+          (option) => <String, Object?>{
+            'id': option.value,
+            'name': option.label,
+          },
+        )
+        .toList(growable: false);
   }
 
   @override

@@ -12,8 +12,8 @@
   "wizardBanner": "Multi-step Form.io Wizard with per-step validation, progress bar, Western numerals (0123456789), and automatic scroll-to-first-error.",
   "customBanner": "Design-System override via FormioComponentRegistry: custom star-rating widget and segmented priority cards using the exact same Form.io JSON schema.",
   "viewerBanner": "Zero-Latency FormioSubmissionViewer: toggle between raw Fallback mode (before schema arrives) and Schema-enriched mode, or edit the JSON schema live.",
-  "showWithSchema": "Schema-Enriched Mode",
-  "showRawFallback": "Zero-Schema Fallback Mode",
+  "showWithSchema": "With schema",
+  "showRawFallback": "Raw data",
   "editLiveSchema": "Live JSON Schema Playground",
   "applySchemaButton": "Render JSON Schema",
   "invalidJsonMessage": "Invalid JSON schema syntax.",
@@ -35,8 +35,7 @@
       }
     }
   },
-  "sampleFilePicked": "Previewing {fileName}"
-  ,
+  "sampleFilePicked": "Previewing {fileName}",
   "@sampleFilePicked": {
     "placeholders": {
       "fileName": {

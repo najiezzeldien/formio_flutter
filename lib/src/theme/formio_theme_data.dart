@@ -128,6 +128,12 @@ class FormioThemeData with Diagnosticable {
     final activeBorder = borderColor ?? scheme.outlineVariant;
     final activeError = errorColor ?? scheme.error;
     final fill = inputFillColor ?? scheme.surfaceContainerLowest;
+    final hasPrefixText = prefixText != null && prefixText.isNotEmpty;
+    final hasSuffixText = suffixText != null && suffixText.isNotEmpty;
+    final affixStyle = Theme.of(context).textTheme.bodyLarge
+        ?.copyWith(color: scheme.onSurfaceVariant);
+    final usePrefixAffix = hasPrefixText && prefixIcon == null;
+    final useSuffixAffix = hasSuffixText && suffixIcon == null;
 
     return InputDecoration(
       isDense: true,
@@ -135,14 +141,20 @@ class FormioThemeData with Diagnosticable {
       enabled: enabled,
       fillColor: enabled ? fill : scheme.onSurface.withValues(alpha: 0.04),
       hintText: (hintText != null && hintText.isNotEmpty) ? hintText : null,
-      prefixIcon: prefixIcon,
-      prefixText: (prefixText != null && prefixText.isNotEmpty)
-          ? '$prefixText '
+      prefixIcon: usePrefixAffix
+          ? _AffixLabel(text: prefixText, style: affixStyle, isLeading: true)
+          : prefixIcon,
+      prefixIconConstraints: usePrefixAffix
+          ? const BoxConstraints(minWidth: 0, minHeight: 0)
           : null,
-      suffixIcon: suffixIcon,
-      suffixText: (suffixText != null && suffixText.isNotEmpty)
-          ? ' $suffixText'
+      prefixText: (hasPrefixText && !usePrefixAffix) ? '$prefixText ' : null,
+      suffixIcon: useSuffixAffix
+          ? _AffixLabel(text: suffixText, style: affixStyle, isLeading: false)
+          : suffixIcon,
+      suffixIconConstraints: useSuffixAffix
+          ? const BoxConstraints(minWidth: 0, minHeight: 0)
           : null,
+      suffixText: (hasSuffixText && !useSuffixAffix) ? ' $suffixText' : null,
       contentPadding: contentPadding,
       border: OutlineInputBorder(
         borderRadius: radius,
@@ -209,6 +221,37 @@ class FormioThemeData with Diagnosticable {
       errorTextStyle: errorTextStyle ?? this.errorTextStyle,
       normalizeDigitsToWestern:
           normalizeDigitsToWestern ?? this.normalizeDigitsToWestern,
+    );
+  }
+}
+
+/// Always-visible prefix/suffix adornment (Material hides `prefixText` and
+/// `suffixText` on empty unfocused inputs, which hides units such as `+966`
+/// or `SAR` exactly when users need them).
+class _AffixLabel extends StatelessWidget {
+  const _AffixLabel({
+    required this.text,
+    required this.style,
+    required this.isLeading,
+  });
+
+  static final RegExp _latinOnly = RegExp(r'^[\x00-\x7F]+$');
+
+  final String text;
+  final TextStyle? style;
+  final bool isLeading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: isLeading
+          ? const EdgeInsetsDirectional.only(start: 14, end: 6)
+          : const EdgeInsetsDirectional.only(start: 6, end: 14),
+      child: Text(
+        text,
+        style: style,
+        textDirection: _latinOnly.hasMatch(text) ? TextDirection.ltr : null,
+      ),
     );
   }
 }

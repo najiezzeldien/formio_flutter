@@ -30,7 +30,11 @@ class FormioTextComponent extends StatefulWidget {
 
 class _FormioTextComponentState extends State<FormioTextComponent> {
   late final TextEditingController _textController;
+  FocusNode? _ownedFocusNode;
   bool _obscurePassword = true;
+
+  FocusNode get _effectiveFocusNode =>
+      widget.focusNode ?? (_ownedFocusNode ??= FocusNode());
 
   @override
   void initState() {
@@ -45,8 +49,7 @@ class _FormioTextComponentState extends State<FormioTextComponent> {
     super.didUpdateWidget(oldWidget);
     final incoming = _serializeValue(widget.contextData.fieldState.value);
     if (incoming != _textController.text) {
-      final hasFocus = widget.focusNode?.hasFocus ?? false;
-      if (!hasFocus) {
+      if (!_effectiveFocusNode.hasFocus) {
         _textController.value = TextEditingValue(
           text: incoming,
           selection: TextSelection.collapsed(offset: incoming.length),
@@ -57,6 +60,7 @@ class _FormioTextComponentState extends State<FormioTextComponent> {
 
   @override
   void dispose() {
+    _ownedFocusNode?.dispose();
     _textController.dispose();
     super.dispose();
   }
@@ -100,7 +104,7 @@ class _FormioTextComponentState extends State<FormioTextComponent> {
       errorText: ctx.fieldState.errorText,
       child: TextField(
         controller: _textController,
-        focusNode: widget.focusNode,
+        focusNode: _effectiveFocusNode,
         enabled: !ctx.isReadOnly,
         readOnly: ctx.isReadOnly,
         obscureText: isPassword && _obscurePassword,
