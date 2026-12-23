@@ -1,0 +1,208 @@
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../core/western_digits_normalizer.dart';
+import '../registry/formio_component_build_context.dart';
+import 'formio_field_chrome.dart';
+
+/// Pure-Flutter zero-dependency touch/stylus signature pad for Form.io
+/// `signature` components.
+///
+/// Serializes strokes deterministically as a lightweight base64 `image/svg+xml`
+/// data URI—consuming minimal RAM without heavy native canvas bridges.
+class FormioSignatureComponent extends StatefulWidget {
+  /// Creates a signature pad component.
+  const FormioSignatureComponent({
+    required this.contextData,
+    super.key,
+  });
+
+  /// Component build context supplying schema, state, theme, and callbacks.
+  final FormioComponentBuildContext contextData;
+
+  @override
+  State<FormioSignatureComponent> createState() =>
+      _FormioSignatureComponentState();
+}
+
+class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
+  final List<List<Offset>> _strokes = <List<Offset>>[];
+  Size _canvasSize = const Size(320, 140);
+
+  @override
+  void didUpdateWidget(covariant FormioSignatureComponent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final val = widget.contextData.fieldState.value;
+    if ((val == null || val.toString().isEmpty) && _strokes.isNotEmpty) {
+      _strokes.clear();
+    }
+  }
+
+  void _startStroke(Offset localPosition) {
+    if (widget.contextData.isReadOnly) return;
+    setState(() {
+      _strokes.add(<Offset>[localPosition]);
+    });
+  }
+
+  void _appendPoint(Offset localPosition) {
+    if (widget.contextData.isReadOnly || _strokes.isEmpty) return;
+    setState(() {
+      _strokes.last.add(localPosition);
+    });
+  }
+
+  void _commitSignature() {
+    if (_strokes.isEmpty) {
+      widget.contextData.onChanged(null);
+      return;
+    }
+    final width =
+        WesternDigitsNormalizer.normalize(_canvasSize.width.round().toString());
+    final height = WesternDigitsNormalizer.normalize(
+        _canvasSize.height.round().toString());
+    final pathBuffer = StringBuffer();
+    for (final stroke in _strokes) {
+      if (stroke.isEmpty) continue;
+      final firstX = stroke.first.dx.toStringAsFixed(1);
+      final firstY = stroke.first.dy.toStringAsFixed(1);
+      pathBuffer.write('M$firstX $firstY');
+      for (var i = 1; i < stroke.length; i++) {
+        final px = stroke[i].dx.toStringAsFixed(1);
+        final py = stroke[i].dy.toStringAsFixed(1);
+        pathBuffer.write(' L$px $py');
+      }
+      pathBuffer.write(' ');
+    }
+    final svg = '<svg xmlns="http://www.w3.org/2000/svg" '
+        'width="$width" height="$height" viewBox="0 0 $width $height">'
+        '<path d="${pathBuffer.toString().trim()}" '
+        'fill="none" stroke="#111827" stroke-width="2.2" '
+        'stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    final encoded = base64Encode(utf8.encode(svg));
+    widget.contextData.onChanged('data:image/svg+xml;base64,$encoded');
+  }
+
+  void _clear() {
+    setState(_strokes.clear);
+    widget.contextData.onChanged(null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ctx = widget.contextData;
+    final scheme = Theme.of(context).colorScheme;
+    final hasExistingValue = ctx.fieldState.value != null &&
+        ctx.fieldState.value.toString().isNotEmpty;
+    final hasError = ctx.fieldState.errorText != null;
+
+    return FormioFieldChrome(
+      component: ctx.component,
+      errorText: ctx.fieldState.errorText,
+      child: Container(
+        height: 148,
+        decoration: BoxDecoration(
+          color: ctx.theme.inputFillColor ?? scheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(ctx.theme.inputBorderRadius),
+          border: Border.all(
+            color: hasError
+                ? (ctx.theme.errorColor ?? scheme.error)
+                : (ctx.theme.borderColor ?? scheme.outlineVariant),
+            width: hasError ? 1.4 : 1.0,
+          ),
+        ),
+        child: Stack(
+          children: <Widget>[
+            LayoutBuilder(
+              builder: (boxContext, constraints) {
+                _canvasSize = Size(constraints.maxWidth, constraints.maxHeight);
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanStart: (details) => _startStroke(details.localPosition),
+                  onPanUpdate: (details) => _appendPoint(details.localPosition),
+                  onPanEnd: (_) => _commitSignature(),
+                  child: CustomPaint(
+                    size: Size.infinite,
+                    painter: _SignaturePainter(
+                      strokes: _strokes,
+                      inkColor: scheme.onSurface,
+                    ),
+                  ),
+                );
+              },
+            ),
+            if (_strokes.isEmpty && !hasExistingValue)
+              IgnorePointer(
+                child: Center(
+                  child: Text(
+                    ctx.localizations.signatureHint,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+                ),
+              ),
+            if (_strokes.isEmpty && hasExistingValue)
+              IgnorePointer(
+                child: Center(
+                  child: Icon(
+                    Icons.verified_rounded,
+                    color: ctx.theme.primaryColor ?? scheme.primary,
+                    size: 32,
+                  ),
+                ),
+              ),
+            if ((_strokes.isNotEmpty || hasExistingValue) && !ctx.isReadOnly)
+              PositionedDirectional(
+                top: 6,
+                end: 6,
+                child: TextButton.icon(
+                  onPressed: _clear,
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: Text(ctx.localizations.clearLabel),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SignaturePainter extends CustomPainter {
+  const _SignaturePainter({
+    required this.strokes,
+    required this.inkColor,
+  });
+
+  final List<List<Offset>> strokes;
+  final Color inkColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = inkColor
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+
+    for (final stroke in strokes) {
+      if (stroke.isEmpty) continue;
+      if (stroke.length == 1) {
+        canvas.drawCircle(stroke.first, 1.2, paint..style = PaintingStyle.fill);
+        paint.style = PaintingStyle.stroke;
+        continue;
+      }
+      final path = Path()..moveTo(stroke.first.dx, stroke.first.dy);
+      for (var i = 1; i < stroke.length; i++) {
+        path.lineTo(stroke[i].dx, stroke[i].dy);
+      }
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SignaturePainter oldDelegate) => true;
+}

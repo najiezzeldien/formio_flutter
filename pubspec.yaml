@@ -1,0 +1,42 @@
+name: formio_flutter
+description: >-
+  High-performance, customizable Form.io dynamic form renderer, wizard engine,
+  JSONLogic evaluator, and zero-latency submission viewer for Flutter.
+version: 1.0.0
+homepage: https://github.com/najiezzeldien/formio_flutter
+repository: https://github.com/najiezzeldien/formio_flutter
+issue_tracker: https://github.com/najiezzeldien/formio_flutter/issues
+documentation: https://pub.dev/documentation/formio_flutter/latest/
+
+topics:
+  - form
+  - formio
+  - dynamic-forms
+  - json-schema
+  - wizard
+
+platforms:
+  android:
+  ios:
+  linux:
+  macos:
+  web:
+  windows:
+
+environment:
+  sdk: ">=3.6.0 <4.0.0"
+  flutter: ">=3.27.0"
+
+dependencies:
+  cupertino_ui: ^1.1.0
+  flutter:
+    sdk: flutter
+  intl: ">=0.19.0 <0.22.0"
+  material_ui: ^1.11.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_localizations:
+    sdk: flutter
+  flutter_test:
+    sdk: flutter

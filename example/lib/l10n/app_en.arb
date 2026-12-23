@@ -1,0 +1,47 @@
+{
+  "@@locale": "en",
+  "appTitle": "formio_flutter Studio",
+  "tabEnterprise": "Enterprise",
+  "tabWizard": "Wizard",
+  "tabCustom": "Custom UI",
+  "tabViewer": "Viewer & JSON",
+  "toggleLanguageTooltip": "Switch language (AR / EN)",
+  "toggleThemeTooltip": "Switch Light / Dark theme",
+  "toggleVisualStyleTooltip": "Toggle Adaptive / Cupertino style",
+  "enterpriseBanner": "Live O(1) reactive form: JSONLogic conditional fields, SAR/LYD exact FormioDecimal VAT math, remote select adapter, DataGrid, file attachment, and SVG signature pad.",
+  "wizardBanner": "Multi-step Form.io Wizard with per-step validation, progress bar, Western numerals (0123456789), and automatic scroll-to-first-error.",
+  "customBanner": "Design-System override via FormioComponentRegistry: custom star-rating widget and segmented priority cards using the exact same Form.io JSON schema.",
+  "viewerBanner": "Zero-Latency FormioSubmissionViewer: toggle between raw Fallback mode (before schema arrives) and Schema-enriched mode, or edit the JSON schema live.",
+  "showWithSchema": "Schema-Enriched Mode",
+  "showRawFallback": "Zero-Schema Fallback Mode",
+  "editLiveSchema": "Live JSON Schema Playground",
+  "applySchemaButton": "Render JSON Schema",
+  "invalidJsonMessage": "Invalid JSON schema syntax.",
+  "submissionDialogTitle": "Validated Submission Payload",
+  "closeButton": "Close",
+  "draftSavedToast": "Auto-saved draft ({count} fields)",
+  "@draftSavedToast": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "validationFailedToast": "Please fix {count} highlighted field(s).",
+  "@validationFailedToast": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "sampleFilePicked": "Previewing {fileName}"
+  ,
+  "@sampleFilePicked": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  }
+}

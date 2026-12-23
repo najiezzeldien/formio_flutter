@@ -1,0 +1,35 @@
+# Dart & Flutter build outputs
+.dart_tool/
+.packages
+build/
+coverage/
+doc/api/
+pubspec.lock
+
+# IDE & OS artifacts
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+
+# Example platform build artifacts
+example/.dart_tool/
+example/.flutter-plugins
+example/.flutter-plugins-dependencies
+example/build/
+example/pubspec.lock
+example/android/.gradle/
+example/android/captures/
+example/android/gradlew
+example/android/gradlew.bat
+example/android/local.properties
+example/ios/.symlinks/
+example/ios/Flutter/Flutter.framework
+example/ios/Flutter/Flutter.podspec
+example/ios/Flutter/Generated.xcconfig
+example/ios/Flutter/ephemeral/
+example/ios/Pods/
+example/macos/Flutter/ephemeral/
+example/macos/Pods/

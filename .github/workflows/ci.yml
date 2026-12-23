@@ -1,0 +1,28 @@
+name: CI & Pub Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  analyze_and_test:
+    name: Format, Analyze, Test & Dry-Run Publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Verify formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+      - name: Static analysis (fatal infos & API docs)
+        run: flutter analyze --fatal-infos
+      - name: Run unit and widget tests with coverage
+        run: flutter test --coverage
+      - name: Verify pub.dev publish readiness
+        run: flutter pub publish --dry-run
