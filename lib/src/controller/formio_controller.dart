@@ -699,7 +699,7 @@ class FormioController extends ChangeNotifier {
 
   static void _debugReport(String phase, Object error) {
     assert(() {
-      debugPrint('formio_flutter: $phase evaluation failed: $error');
+      debugPrint('formio_kit: $phase evaluation failed: $error');
       return true;
     }());
   }

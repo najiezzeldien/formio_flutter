@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:formio_flutter/formio_flutter.dart';
+import 'package:formio_kit/formio_kit.dart';
 
 void main() {
   group('FormioDecimal & FormioCurrencyPreset', () {

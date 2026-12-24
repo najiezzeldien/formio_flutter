@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:formio_flutter/formio_flutter.dart';
-import 'package:formio_flutter_example/main.dart';
+import 'package:formio_kit/formio_kit.dart';
+import 'package:formio_kit_example/main.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -18,12 +18,12 @@ void main() {
   ) async {
     await bootStudio(tester);
 
-    expect(find.text('formio_flutter Studio'), findsOneWidget);
+    expect(find.text('formio_kit Studio'), findsOneWidget);
 
     await tester.tap(find.text('EN'));
     await tester.pumpAndSettle();
 
-    expect(find.text('استوديو formio_flutter'), findsOneWidget);
+    expect(find.text('استوديو formio_kit'), findsOneWidget);
   });
 
   testWidgets('Enterprise form computes exact SAR totals and keeps input '

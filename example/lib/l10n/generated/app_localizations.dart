@@ -101,7 +101,7 @@ abstract class ExampleLocalizations {
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
-  /// **'formio_flutter Studio'**
+  /// **'formio_kit Studio'**
   String get appTitle;
 
   /// No description provided for @tabEnterprise.

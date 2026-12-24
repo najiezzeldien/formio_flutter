@@ -10,7 +10,7 @@ class ExampleLocalizationsAr extends ExampleLocalizations {
   ExampleLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
-  String get appTitle => 'استوديو formio_flutter';
+  String get appTitle => 'استوديو formio_kit';
 
   @override
   String get tabEnterprise => 'نموذج الأعمال';

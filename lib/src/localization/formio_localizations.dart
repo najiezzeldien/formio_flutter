@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../core/western_digits_normalizer.dart';
 
 /// Bilingual (`en` LTR / `ar` RTL) and extensible user-facing string catalog
-/// for `formio_flutter` widgets and validators.
+/// for `formio_kit` widgets and validators.
 ///
 /// All numeric placeholders are normalized to standard Western digits
 /// (`0123456789`).

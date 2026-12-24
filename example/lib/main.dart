@@ -4,7 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
-import 'package:formio_flutter/formio_flutter.dart';
+import 'package:formio_kit/formio_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'demo_adapters.dart';
@@ -16,12 +16,12 @@ void main() {
   runApp(const FormioShowcaseApp());
 }
 
-/// Root interactive studio demonstrating `formio_flutter` capabilities across
+/// Root interactive studio demonstrating `formio_kit` capabilities across
 /// Arabic (`RTL`) and English (`LTR`), Light/Dark themes, Material/Cupertino
 /// adaptation, virtualized slivers, multi-step wizards, custom component
 /// registries, and zero-latency submission viewing.
 class FormioShowcaseApp extends StatefulWidget {
-  /// Creates the `formio_flutter` showcase studio application.
+  /// Creates the `formio_kit` showcase studio application.
   const FormioShowcaseApp({super.key});
 
   @override

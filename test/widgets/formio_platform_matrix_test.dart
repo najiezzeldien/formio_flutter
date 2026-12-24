@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:formio_flutter/formio_flutter.dart';
+import 'package:formio_kit/formio_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
 const Map<String, Object?> _kitchenSinkJson = <String, Object?>{

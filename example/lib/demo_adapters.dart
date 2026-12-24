@@ -1,4 +1,4 @@
-import 'package:formio_flutter/formio_flutter.dart';
+import 'package:formio_kit/formio_kit.dart';
 
 import 'demo_schemas.dart';
 

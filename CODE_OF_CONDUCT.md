@@ -2,7 +2,7 @@
 
 ## Our Pledge
 
-We pledge to make participation in `formio_flutter` a welcoming, respectful, and technically rigorous experience for everyone.
+We pledge to make participation in `formio_kit` a welcoming, respectful, and technically rigorous experience for everyone.
 
 ## Standards
 

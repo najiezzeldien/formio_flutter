@@ -18,6 +18,6 @@ labels: bug
 ### Actual Behavior
 
 ### Environment
-- `formio_flutter` version:
+- `formio_kit` version:
 - Flutter version:
 - Target platform (`Android` / `iOS` / `Web` / `Desktop`):

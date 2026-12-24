@@ -1,4 +1,4 @@
-import 'package:formio_flutter/formio_flutter.dart';
+import 'package:formio_kit/formio_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Custom 5-star interactive rating component registered via

@@ -1,6 +1,6 @@
-# Contributing to `formio_flutter`
+# Contributing to `formio_kit`
 
-Thank you for your interest in contributing to **`formio_flutter`**, originally architected and maintained by **Naji Ezzeldien (`@najiezzeldien`)**.
+Thank you for your interest in contributing to **`formio_kit`**, originally architected and maintained by **Naji Ezzeldien (`@najiezzeldien`)**.
 
 ## Core Engineering Standards
 

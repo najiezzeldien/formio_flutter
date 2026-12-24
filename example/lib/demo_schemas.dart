@@ -1,7 +1,7 @@
-import 'package:formio_flutter/formio_flutter.dart';
+import 'package:formio_kit/formio_kit.dart';
 
 /// Sample Form.io schemas, bilingual translation dictionary, and sample
-/// submission payloads powering the `formio_flutter` interactive studio.
+/// submission payloads powering the `formio_kit` interactive studio.
 abstract final class DemoSchemas {
   /// Arabic schema phrase dictionary applied via [FormioSchema.localize] when
   /// the user switches the studio into `ar` (RTL).

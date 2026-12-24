@@ -1,4 +1,4 @@
-/// Visual adaptation strategy used by built-in `formio_flutter` components.
+/// Visual adaptation strategy used by built-in `formio_kit` components.
 enum FormioVisualStyle {
   /// Automatically adapts switches and activity indicators to iOS/macOS
   /// Cupertino idioms while keeping Material 3 surfaces elsewhere.

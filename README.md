@@ -1,8 +1,8 @@
-# formio_flutter
+# formio_kit
 
-[![Pub Version](https://img.shields.io/pub/v/formio_flutter.svg)](https://pub.dev/packages/formio_flutter)
+[![Pub Version](https://img.shields.io/pub/v/formio_kit.svg)](https://pub.dev/packages/formio_kit)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-teal.svg)](https://opensource.org/licenses/Apache-2.0)
-[![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20Web%20%7C%20macOS%20%7C%20Windows%20%7C%20Linux-blue)](https://pub.dev/packages/formio_flutter)
+[![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20Web%20%7C%20macOS%20%7C%20Windows%20%7C%20Linux-blue)](https://pub.dev/packages/formio_kit)
 
 High-performance, design-system-agnostic **Form.io** dynamic form renderer, multi-step wizard engine, pure-Dart **JSONLogic** & expression evaluator, and zero-latency submission viewer for Flutter.
 
@@ -16,9 +16,9 @@ Originally architected and maintained by **Naji Ezzeldien ([@najiezzeldien](http
 
 ---
 
-## Why `formio_flutter`?
+## Why `formio_kit`?
 
-| Capability | Legacy Form.io Packages | `formio_flutter` |
+| Capability | Legacy Form.io Packages | `formio_kit` |
 | :--- | :--- | :--- |
 | **Rebuild Complexity** | Full-tree `setState` on every keystroke | **`O(1)` Granular Field Notifiers** (only affected fields rebuild) |
 | **Long-Form Memory** | Eager `Column` mounting every widget | **Virtualized `FormioForm.sliver`** (`SliverList.builder`) |
@@ -33,11 +33,11 @@ Originally architected and maintained by **Naji Ezzeldien ([@najiezzeldien](http
 
 ## Installation
 
-Add `formio_flutter` to your `pubspec.yaml`:
+Add `formio_kit` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  formio_flutter: ^1.0.0
+  formio_kit: ^1.0.0
 ```
 
 Register `FormioLocalizationsDelegate.delegate` in your `MaterialApp` to unlock automatic `en` / `ar` (and custom locale) translations:
@@ -62,7 +62,7 @@ MaterialApp(
 ### 1. Declarative Form Rendering
 
 ```dart
-import 'package:formio_flutter/formio_flutter.dart';
+import 'package:formio_kit/formio_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
 class MyFormScreen extends StatelessWidget {

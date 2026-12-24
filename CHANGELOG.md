@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to `formio_flutter` are documented in this file.
+All notable changes to `formio_kit` are documented in this file.
 
 ## 1.0.0
 
-Initial stable release of `formio_flutter`, architected by Naji Ezzeldien (`najiezzeldien`).
+Initial stable release of `formio_kit`, architected by Naji Ezzeldien (`najiezzeldien`).
 
 ### Rendering & state
 

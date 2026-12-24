@@ -10,7 +10,7 @@ class ExampleLocalizationsEn extends ExampleLocalizations {
   ExampleLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'formio_flutter Studio';
+  String get appTitle => 'formio_kit Studio';
 
   @override
   String get tabEnterprise => 'Enterprise';

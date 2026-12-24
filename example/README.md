@@ -1,7 +1,7 @@
-# formio_flutter Studio (example)
+# formio_kit Studio (example)
 
 An interactive, bilingual (`EN` LTR / `AR` RTL) showcase for
-[`formio_flutter`](https://pub.dev/packages/formio_flutter). It renders real
+[`formio_kit`](https://pub.dev/packages/formio_kit). It renders real
 Form.io JSON schemas natively on Android, iOS, Web (JS and WebAssembly), macOS,
 Windows, and Linux, with no WebView and no native JavaScript engine.
 
@@ -33,7 +33,7 @@ light / dark theme, and adaptive / Cupertino visual style at runtime.
 ## Minimal integration
 
 ```dart
-import 'package:formio_flutter/formio_flutter.dart';
+import 'package:formio_kit/formio_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
 class InvoiceScreen extends StatelessWidget {
