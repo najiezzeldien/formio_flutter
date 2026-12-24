@@ -181,6 +181,49 @@ class FormioThemeData with Diagnosticable {
     );
   }
 
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FormioThemeData &&
+          other.visualStyle == visualStyle &&
+          other.fieldSpacing == fieldSpacing &&
+          other.columnGap == columnGap &&
+          other.inputBorderRadius == inputBorderRadius &&
+          other.panelBorderRadius == panelBorderRadius &&
+          other.panelPadding == panelPadding &&
+          other.contentPadding == contentPadding &&
+          other.primaryColor == primaryColor &&
+          other.surfaceColor == surfaceColor &&
+          other.inputFillColor == inputFillColor &&
+          other.borderColor == borderColor &&
+          other.errorColor == errorColor &&
+          other.requiredIndicatorColor == requiredIndicatorColor &&
+          other.labelTextStyle == labelTextStyle &&
+          other.descriptionTextStyle == descriptionTextStyle &&
+          other.errorTextStyle == errorTextStyle &&
+          other.normalizeDigitsToWestern == normalizeDigitsToWestern);
+
+  @override
+  int get hashCode => Object.hash(
+    visualStyle,
+    fieldSpacing,
+    columnGap,
+    inputBorderRadius,
+    panelBorderRadius,
+    panelPadding,
+    contentPadding,
+    primaryColor,
+    surfaceColor,
+    inputFillColor,
+    borderColor,
+    errorColor,
+    requiredIndicatorColor,
+    labelTextStyle,
+    descriptionTextStyle,
+    errorTextStyle,
+    normalizeDigitsToWestern,
+  );
+
   /// Creates a copy of this theme with selectively overridden properties.
   FormioThemeData copyWith({
     FormioVisualStyle? visualStyle,

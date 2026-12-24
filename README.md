@@ -190,6 +190,8 @@ FormioSubmissionViewer(
   data: submissionMap,
   schema: asyncSchemaOrNull, // Renders immediately when null; upgrades once non-null!
   timezone: FormioTimezone.asiaRiyadh,
+  // Optional: resolve stored ids of remote (dataSrc: 'url') selects to labels.
+  optionOverrides: {'department': cachedDepartmentOptions},
 );
 ```
 

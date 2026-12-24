@@ -136,6 +136,7 @@ class _FormioNumberComponentState extends State<FormioNumberComponent> {
           signed: true,
         ),
         textInputAction: TextInputAction.next,
+        onTapOutside: (_) => _effectiveFocusNode.unfocus(),
         inputFormatters: <TextInputFormatter>[
           const WesternDigitsInputFormatter(),
           FilteringTextInputFormatter.allow(

@@ -42,6 +42,7 @@ class FormioLocalizations {
     required this.minValueTemplate,
     required this.maxValueTemplate,
     required this.stepIndicatorTemplate,
+    this.doneLabel = 'Done',
   });
 
   /// Built-in English (`en`) localization bundle.
@@ -77,6 +78,7 @@ class FormioLocalizations {
     minValueTemplate: '{field} must be at least {limit}.',
     maxValueTemplate: '{field} must not exceed {limit}.',
     stepIndicatorTemplate: 'Step {current} of {total}',
+    doneLabel: 'Done',
   );
 
   /// Built-in Arabic (`ar`) localization bundle.
@@ -112,6 +114,7 @@ class FormioLocalizations {
     minValueTemplate: 'يجب ألا تقل قيمة {field} عن {limit}.',
     maxValueTemplate: 'يجب ألا تتجاوز قيمة {field} حد {limit}.',
     stepIndicatorTemplate: 'الخطوة {current} من {total}',
+    doneLabel: 'تم',
   );
 
   /// Resolves the active [FormioLocalizations] for [context], falling back to
@@ -229,6 +232,10 @@ class FormioLocalizations {
 
   /// Template for wizard step progress (`{current}`, `{total}`).
   final String stepIndicatorTemplate;
+
+  /// Label confirming a multi-select picker (defaults to `Done` so custom
+  /// bundles created before this field existed keep compiling).
+  final String doneLabel;
 
   /// Formats a single-field error [template] with [fieldName].
   String formatFieldError(String template, String fieldName) =>

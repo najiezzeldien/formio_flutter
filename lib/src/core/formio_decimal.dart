@@ -82,7 +82,9 @@ class FormioDecimal implements Comparable<FormioDecimal> {
     final expIndex = text.toLowerCase().indexOf('e');
     if (expIndex != -1) {
       final expPart = int.tryParse(text.substring(expIndex + 1));
-      if (expPart == null) return null;
+      if (expPart == null || expPart.abs() > _maxExponentMagnitude) {
+        return null;
+      }
       exponentOffset = expPart;
       text = text.substring(0, expIndex);
     }
@@ -123,6 +125,10 @@ class FormioDecimal implements Comparable<FormioDecimal> {
   }
 
   static final RegExp _digitsOnlyRegex = RegExp(r'^\d+$');
+
+  /// Upper bound for scientific-notation exponents (`1e999999999` would
+  /// otherwise allocate a gigantic [BigInt] and freeze the UI isolate).
+  static const int _maxExponentMagnitude = 400;
 
   static BigInt _pow10(int exponent) => BigInt.from(10).pow(exponent);
 

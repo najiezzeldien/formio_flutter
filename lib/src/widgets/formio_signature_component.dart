@@ -25,30 +25,40 @@ class FormioSignatureComponent extends StatefulWidget {
 }
 
 class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
-  final List<List<Offset>> _strokes = <List<Offset>>[];
+  final _SignatureInk _ink = _SignatureInk();
   Size _canvasSize = const Size(320, 140);
+
+  List<List<Offset>> get _strokes => _ink.strokes;
+
+  @override
+  void dispose() {
+    _ink.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant FormioSignatureComponent oldWidget) {
     super.didUpdateWidget(oldWidget);
     final val = widget.contextData.fieldState.value;
-    if ((val == null || val.toString().isEmpty) && _strokes.isNotEmpty) {
-      _strokes.clear();
+    final previous = oldWidget.contextData.fieldState.value;
+    final clearedExternally =
+        (previous != null && previous.toString().isNotEmpty) &&
+        (val == null || val.toString().isEmpty);
+    if (clearedExternally) {
+      _ink.clear();
     }
   }
 
   void _startStroke(Offset localPosition) {
     if (widget.contextData.isReadOnly) return;
-    setState(() {
-      _strokes.add(<Offset>[localPosition]);
-    });
+    final wasEmpty = _ink.isEmpty;
+    _ink.begin(localPosition);
+    if (wasEmpty) setState(() {});
   }
 
   void _appendPoint(Offset localPosition) {
-    if (widget.contextData.isReadOnly || _strokes.isEmpty) return;
-    setState(() {
-      _strokes.last.add(localPosition);
-    });
+    if (widget.contextData.isReadOnly) return;
+    _ink.extend(localPosition);
   }
 
   void _handlePanStart(DragStartDetails details) =>
@@ -94,7 +104,8 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
   }
 
   void _clear() {
-    setState(_strokes.clear);
+    _ink.clear();
+    setState(() {});
     widget.contextData.onChanged(null);
   }
 
@@ -110,79 +121,92 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
     return FormioFieldChrome(
       component: ctx.component,
       errorText: ctx.fieldState.errorText,
-      child: Container(
-        height: 148,
-        decoration: BoxDecoration(
-          color: ctx.theme.inputFillColor ?? scheme.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(ctx.theme.inputBorderRadius),
-          border: Border.all(
-            color: hasError
-                ? (ctx.theme.errorColor ?? scheme.error)
-                : (ctx.theme.borderColor ?? scheme.outlineVariant),
-            width: hasError ? 1.4 : 1.0,
+      child: Semantics(
+        container: true,
+        label: ctx.component.label.isNotEmpty
+            ? ctx.component.label
+            : ctx.localizations.signatureHint,
+        hint: ctx.localizations.signatureHint,
+        value: hasExistingValue ? '✓' : null,
+        child: Container(
+          height: 148,
+          decoration: BoxDecoration(
+            color: ctx.theme.inputFillColor ?? scheme.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(ctx.theme.inputBorderRadius),
+            border: Border.all(
+              color: hasError
+                  ? (ctx.theme.errorColor ?? scheme.error)
+                  : (ctx.theme.borderColor ?? scheme.outlineVariant),
+              width: hasError ? 1.4 : 1.0,
+            ),
           ),
-        ),
-        child: Stack(
-          children: <Widget>[
-            LayoutBuilder(
-              builder: (boxContext, constraints) {
-                _canvasSize = Size(constraints.maxWidth, constraints.maxHeight);
-                return RawGestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  gestures: <Type, GestureRecognizerFactory>{
-                    _ImmediatePanGestureRecognizer:
-                        GestureRecognizerFactoryWithHandlers<
-                          _ImmediatePanGestureRecognizer
-                        >(_ImmediatePanGestureRecognizer.new, (recognizer) {
-                          final interactive = !ctx.isReadOnly;
-                          recognizer
-                            ..dragStartBehavior = DragStartBehavior.down
-                            ..onStart = interactive ? _handlePanStart : null
-                            ..onUpdate = interactive ? _handlePanUpdate : null
-                            ..onEnd = interactive ? _handlePanEnd : null;
-                        }),
-                  },
-                  child: CustomPaint(
-                    size: Size.infinite,
-                    painter: _SignaturePainter(
-                      strokes: _strokes,
-                      inkColor: scheme.onSurface,
+          child: Stack(
+            children: <Widget>[
+              LayoutBuilder(
+                builder: (boxContext, constraints) {
+                  _canvasSize = Size(
+                    constraints.maxWidth,
+                    constraints.maxHeight,
+                  );
+                  return RawGestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    gestures: <Type, GestureRecognizerFactory>{
+                      _ImmediatePanGestureRecognizer:
+                          GestureRecognizerFactoryWithHandlers<
+                            _ImmediatePanGestureRecognizer
+                          >(_ImmediatePanGestureRecognizer.new, (recognizer) {
+                            final interactive = !ctx.isReadOnly;
+                            recognizer
+                              ..dragStartBehavior = DragStartBehavior.down
+                              ..onStart = interactive ? _handlePanStart : null
+                              ..onUpdate = interactive ? _handlePanUpdate : null
+                              ..onEnd = interactive ? _handlePanEnd : null;
+                          }),
+                    },
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size.infinite,
+                        painter: _SignaturePainter(
+                          ink: _ink,
+                          inkColor: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              if (_strokes.isEmpty && !hasExistingValue)
+                IgnorePointer(
+                  child: Center(
+                    child: Text(
+                      ctx.localizations.signatureHint,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ),
-                );
-              },
-            ),
-            if (_strokes.isEmpty && !hasExistingValue)
-              IgnorePointer(
-                child: Center(
-                  child: Text(
-                    ctx.localizations.signatureHint,
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              if (_strokes.isEmpty && hasExistingValue)
+                IgnorePointer(
+                  child: Center(
+                    child: Icon(
+                      Icons.verified_rounded,
+                      color: ctx.theme.primaryColor ?? scheme.primary,
+                      size: 32,
+                    ),
                   ),
                 ),
-              ),
-            if (_strokes.isEmpty && hasExistingValue)
-              IgnorePointer(
-                child: Center(
-                  child: Icon(
-                    Icons.verified_rounded,
-                    color: ctx.theme.primaryColor ?? scheme.primary,
-                    size: 32,
+              if ((_strokes.isNotEmpty || hasExistingValue) && !ctx.isReadOnly)
+                PositionedDirectional(
+                  top: 6,
+                  end: 6,
+                  child: TextButton.icon(
+                    onPressed: _clear,
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: Text(ctx.localizations.clearLabel),
                   ),
                 ),
-              ),
-            if ((_strokes.isNotEmpty || hasExistingValue) && !ctx.isReadOnly)
-              PositionedDirectional(
-                top: 6,
-                end: 6,
-                child: TextButton.icon(
-                  onPressed: _clear,
-                  icon: const Icon(Icons.refresh_rounded, size: 16),
-                  label: Text(ctx.localizations.clearLabel),
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -199,11 +223,41 @@ class _ImmediatePanGestureRecognizer extends PanGestureRecognizer {
   }
 }
 
-class _SignaturePainter extends CustomPainter {
-  const _SignaturePainter({required this.strokes, required this.inkColor});
+/// Stroke buffer that repaints the canvas directly through
+/// [CustomPainter.repaint], avoiding a widget rebuild on every pointer move.
+class _SignatureInk extends ChangeNotifier {
+  final List<List<Offset>> strokes = <List<Offset>>[];
 
-  final List<List<Offset>> strokes;
+  bool get isEmpty => strokes.isEmpty;
+
+  void begin(Offset point) {
+    strokes.add(<Offset>[point]);
+    notifyListeners();
+  }
+
+  void extend(Offset point) {
+    if (strokes.isEmpty) return;
+    final stroke = strokes.last;
+    if ((stroke.last - point).distanceSquared < 1.0) return;
+    stroke.add(point);
+    notifyListeners();
+  }
+
+  void clear() {
+    if (strokes.isEmpty) return;
+    strokes.clear();
+    notifyListeners();
+  }
+}
+
+class _SignaturePainter extends CustomPainter {
+  _SignaturePainter({required this.ink, required this.inkColor})
+    : super(repaint: ink);
+
+  final _SignatureInk ink;
   final Color inkColor;
+
+  List<List<Offset>> get strokes => ink.strokes;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -230,5 +284,6 @@ class _SignaturePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SignaturePainter oldDelegate) => true;
+  bool shouldRepaint(covariant _SignaturePainter oldDelegate) =>
+      oldDelegate.ink != ink || oldDelegate.inkColor != inkColor;
 }

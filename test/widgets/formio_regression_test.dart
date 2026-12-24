@@ -126,6 +126,218 @@ void main() {
     });
   });
 
+  group('Robustness, visibility cascade, and reveal-first-error', () {
+    test('FormioThemeData has value equality to avoid needless rebuilds', () {
+      final material = ThemeData(colorSchemeSeed: const Color(0xFF0F766E));
+      expect(
+        FormioThemeData.fromMaterialTheme(material),
+        equals(FormioThemeData.fromMaterialTheme(material)),
+      );
+      expect(
+        FormioThemeData.fromMaterialTheme(material).hashCode,
+        equals(FormioThemeData.fromMaterialTheme(material).hashCode),
+      );
+    });
+
+    test('rejects pathological exponents without freezing the isolate', () {
+      final stopwatch = Stopwatch()..start();
+      expect(FormioDecimal.tryParse('1e999999999'), isNull);
+      expect(
+        FormioDecimal.tryParse('1e3'),
+        equals(FormioDecimal.fromInt(1000)),
+      );
+      expect(stopwatch.elapsedMilliseconds, lessThan(200));
+    });
+
+    test(
+      'children of a conditionally hidden panel are cleared and skipped',
+      () {
+        final controller = FormioController(
+          schema: FormioSchema.fromJson(const <String, Object?>{
+            'components': <Map<String, Object?>>[
+              <String, Object?>{
+                'type': 'checkbox',
+                'key': 'hasCompany',
+                'defaultValue': true,
+              },
+              <String, Object?>{
+                'type': 'panel',
+                'key': 'companyPanel',
+                'conditional': <String, Object?>{
+                  'show': true,
+                  'when': 'hasCompany',
+                  'eq': 'true',
+                },
+                'components': <Map<String, Object?>>[
+                  <String, Object?>{
+                    'type': 'textfield',
+                    'key': 'companyName',
+                    'defaultValue': 'Najd Tech',
+                    'validate': <String, Object?>{'required': true},
+                  },
+                ],
+              },
+            ],
+          }),
+        );
+        addTearDown(controller.dispose);
+
+        expect(
+          controller.toSubmissionMap()['companyName'],
+          equals('Najd Tech'),
+        );
+
+        controller
+          ..setValue('companyName', '')
+          ..setValue('hasCompany', false);
+
+        expect(controller.stateOf('companyName').isVisible, isFalse);
+        expect(
+          controller.toSubmissionMap().containsKey('companyName'),
+          isFalse,
+        );
+        expect(controller.validateAll().isValid, isTrue);
+      },
+    );
+
+    testWidgets('submit reveals an unmounted first error in a lazy ListView', (
+      tester,
+    ) async {
+      final schema = FormioSchema.fromJson(<String, Object?>{
+        'components': <Map<String, Object?>>[
+          for (var i = 0; i < 30; i++)
+            <String, Object?>{
+              'type': 'textfield',
+              'key': 'field$i',
+              'label': 'Field $i',
+              if (i == 0) 'validate': <String, Object?>{'required': true},
+            },
+        ],
+      });
+      List<String>? errors;
+
+      await tester.pumpWidget(
+        wrapApp(
+          FormioForm(
+            schema: schema,
+            showDefaultSubmitButton: true,
+            onValidationFailed: (e) => errors = e,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Submit'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Field 0'), findsNothing);
+
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+
+      expect(errors, hasLength(1));
+      expect(find.text('Field 0 is required.'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Field 0')).dy,
+        greaterThanOrEqualTo(0),
+      );
+    });
+
+    testWidgets('wizard submit jumps back to the page holding the error', (
+      tester,
+    ) async {
+      final controller = FormioController(
+        schema: FormioSchema.fromJson(const <String, Object?>{
+          'display': 'wizard',
+          'components': <Map<String, Object?>>[
+            <String, Object?>{
+              'type': 'panel',
+              'key': 'p1',
+              'title': 'One',
+              'components': <Map<String, Object?>>[
+                <String, Object?>{
+                  'type': 'textfield',
+                  'key': 'org',
+                  'label': 'Organization',
+                  'validate': <String, Object?>{'required': true},
+                },
+              ],
+            },
+            <String, Object?>{
+              'type': 'panel',
+              'key': 'p2',
+              'title': 'Two',
+              'components': <Map<String, Object?>>[
+                <String, Object?>{'type': 'textfield', 'key': 'city'},
+              ],
+            },
+          ],
+        }),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(wrapApp(FormioForm(controller: controller)));
+      controller.setValue('org', 'Najd Tech');
+      expect(controller.nextWizardStep(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Step 2 of 2'), findsOneWidget);
+
+      controller.setValue('org', '');
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Step 1 of 2'), findsOneWidget);
+      expect(find.text('Organization is required.'), findsOneWidget);
+    });
+
+    testWidgets('external controller schema updates rebuild the form', (
+      tester,
+    ) async {
+      FormioSchema single(String label) =>
+          FormioSchema.fromJson(<String, Object?>{
+            'components': <Map<String, Object?>>[
+              <String, Object?>{
+                'type': 'textfield',
+                'key': 'name',
+                'label': label,
+              },
+            ],
+          });
+      final controller = FormioController(schema: single('Alpha'));
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(wrapApp(FormioForm(controller: controller)));
+      expect(find.text('Alpha'), findsOneWidget);
+
+      controller.updateSchema(single('Beta'));
+      await tester.pump();
+
+      expect(find.text('Beta'), findsOneWidget);
+    });
+
+    testWidgets('keyless duplicate layout components never collide', (
+      tester,
+    ) async {
+      final schema = FormioSchema.fromJson(const <String, Object?>{
+        'components': <Map<String, Object?>>[
+          <String, Object?>{'type': 'button', 'label': 'First'},
+          <String, Object?>{'type': 'button', 'label': 'Second'},
+          <String, Object?>{'type': 'content', 'html': '<p>A</p>'},
+          <String, Object?>{'type': 'content', 'html': '<p>B</p>'},
+        ],
+      });
+
+      await tester.pumpWidget(wrapApp(FormioForm(schema: schema)));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Second'), findsOneWidget);
+      expect(FormioLocalizations.ar.doneLabel, equals('تم'));
+    });
+  });
+
   group('Input widgets', () {
     testWidgets('DataGrid currency cell keeps partially typed decimals', (
       tester,

@@ -355,7 +355,7 @@ class FormioChoiceComponent extends StatelessWidget {
         searchHint: loc.searchHint,
         noResultsLabel: loc.noResultsLabel,
         clearLabel: loc.clearLabel,
-        doneLabel: loc.submitLabel,
+        doneLabel: loc.doneLabel,
         options: options,
         multiple: comp.multiple,
         initialValue: initialValue,

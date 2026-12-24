@@ -78,6 +78,9 @@ class FormioController extends ChangeNotifier {
   final Map<String, FormioComponentSchema> _componentsByKey =
       <String, FormioComponentSchema>{};
   final List<FormioComponentSchema> _allNodes = <FormioComponentSchema>[];
+  final List<FormioComponentSchema> _reactiveNodes = <FormioComponentSchema>[];
+  final Map<String, String> _parentKeyOf = <String, String>{};
+  final Map<String, int> _remoteRequestIds = <String, int>{};
   final Map<String, FocusNode> _focusNodes = <String, FocusNode>{};
   final Map<String, GlobalKey> _anchorKeys = <String, GlobalKey>{};
   final ValueNotifier<int> _wizardStepNotifier = ValueNotifier<int>(0);
@@ -176,11 +179,13 @@ class FormioController extends ChangeNotifier {
     if (autoValidateOnChange && (markTouched || current.errorText != null)) {
       final component = _componentsByKey[key];
       if (component != null) {
-        final data = toSubmissionMap();
-        final err = validator.validate(
+        final needsData =
+            component.validation.jsonLogic != null ||
+            component.validation.customExpression != null;
+        final err = _safeValidate(
           component: component,
           value: notifier.value.value,
-          data: data,
+          data: needsData ? toSubmissionMap() : const <String, Object?>{},
           localizations: _activeLocalizations,
         );
         notifier.value = notifier.value.copyWith(
@@ -332,7 +337,22 @@ class FormioController extends ChangeNotifier {
 
   /// Smoothly scrolls the enclosing [Scrollable] to reveal component [key]
   /// above the soft keyboard and requests input focus if applicable.
-  Future<void> scrollToField(String key) async {
+  ///
+  /// When a mounted `FormioForm` is attached it supplies
+  /// [revealFieldDelegate], which also handles lazily built lists (where the
+  /// target is not mounted yet) and switches wizard pages when necessary.
+  Future<void> scrollToField(String key) {
+    final delegate = revealFieldDelegate;
+    if (delegate != null) return delegate(key);
+    return ensureFieldVisible(key);
+  }
+
+  /// Optional reveal strategy assigned automatically by `FormioForm` while it
+  /// is mounted. Applications normally never set this themselves.
+  Future<void> Function(String key)? revealFieldDelegate;
+
+  /// Scrolls an already-mounted component [key] into view and focuses it.
+  Future<void> ensureFieldVisible(String key) async {
     if (_disposed) return;
     final anchorContext = _anchorKeys[key]?.currentContext;
     if (anchorContext != null && anchorContext.mounted) {
@@ -373,7 +393,7 @@ class FormioController extends ChangeNotifier {
             node.key,
             () => ValueNotifier<FormioFieldState>(const FormioFieldState()),
           );
-          var err = validator.validate(
+          var err = _safeValidate(
             component: node,
             value: notifier.value.value,
             data: data,
@@ -437,7 +457,7 @@ class FormioController extends ChangeNotifier {
       );
       for (final child in grid.components) {
         if (!child.input) continue;
-        final err = validator.validate(
+        final err = _safeValidate(
           component: child,
           value: rowMap[child.key],
           data: <String, Object?>{...rootData, ...rowMap},
@@ -452,12 +472,28 @@ class FormioController extends ChangeNotifier {
   void _hydrateSchema(Map<String, Object?> seedData) {
     _componentsByKey.clear();
     _allNodes.clear();
+    _reactiveNodes.clear();
+    _parentKeyOf.clear();
 
-    void indexNodes(List<FormioComponentSchema> nodes) {
+    void indexNodes(
+      List<FormioComponentSchema> nodes, {
+      required String? parentKey,
+      required bool cascadeVisibility,
+    }) {
       for (final node in nodes) {
         _allNodes.add(node);
         if (node.key.isNotEmpty) {
           _componentsByKey[node.key] = node;
+          if (parentKey != null && parentKey != node.key) {
+            _parentKeyOf[node.key] = parentKey;
+          }
+        }
+        final hasCondition = node.conditional.hasCondition;
+        if (node.key.isNotEmpty &&
+            (hasCondition ||
+                node.calculateValue != null ||
+                cascadeVisibility)) {
+          _reactiveNodes.add(node);
         }
         final initialValue = seedData.containsKey(node.key)
             ? _normalizeSeedValue(node, seedData[node.key])
@@ -486,20 +522,27 @@ class FormioController extends ChangeNotifier {
         }
 
         if (!node.isRepeatingGrid) {
-          if (node.components.isNotEmpty) indexNodes(node.components);
+          final childParent = node.key.isNotEmpty ? node.key : parentKey;
+          final childCascade = cascadeVisibility || hasCondition || node.hidden;
+          void visit(List<FormioComponentSchema> children) => indexNodes(
+            children,
+            parentKey: childParent,
+            cascadeVisibility: childCascade,
+          );
+          if (node.components.isNotEmpty) visit(node.components);
           for (final col in node.columns) {
-            indexNodes(col.components);
+            visit(col.components);
           }
           for (final row in node.tableRows) {
             for (final cell in row) {
-              indexNodes(cell);
+              visit(cell);
             }
           }
         }
       }
     }
 
-    indexNodes(_schema.components);
+    indexNodes(_schema.components, parentKey: null, cascadeVisibility: false);
 
     for (final extraEntry in seedData.entries) {
       if (!_fieldNotifiers.containsKey(extraEntry.key)) {
@@ -557,25 +600,31 @@ class FormioController extends ChangeNotifier {
   }
 
   void _recomputeConditionalsAndCalculations() {
+    if (_reactiveNodes.isEmpty) return;
     const maxPasses = 4;
     for (var pass = 0; pass < maxPasses; pass++) {
       var anyMutated = false;
       final snapshot = toSubmissionMap();
       Map<String, Object?>? calcData;
 
-      for (final node in _allNodes) {
-        if (node.key.isEmpty) continue;
+      for (final node in _reactiveNodes) {
         final notifier = _fieldNotifiers[node.key];
         if (notifier == null) continue;
         final current = notifier.value;
 
+        final parentKey = _parentKeyOf[node.key];
+        final parentVisible =
+            parentKey == null ||
+            (_fieldNotifiers[parentKey]?.value.isVisible ?? true);
         final nextVisible =
-            !node.hidden && _evaluateVisibility(node.conditional, snapshot);
+            parentVisible &&
+            !node.hidden &&
+            _safeVisibility(node.conditional, snapshot);
         var nextValue = current.value;
 
         if (nextVisible && node.calculateValue != null) {
           calcData ??= _numericTypedData(snapshot);
-          final computed = _evaluateCalculation(node.calculateValue!, calcData);
+          final computed = _safeCalculation(node.calculateValue!, calcData);
           if (computed != null) {
             nextValue = _quantizeCalculatedValue(node, computed);
           }
@@ -594,6 +643,52 @@ class FormioController extends ChangeNotifier {
 
       if (!anyMutated) break;
     }
+  }
+
+  /// Evaluates visibility defensively: a malformed remote rule must never crash
+  /// the host app, so failures fall back to showing the component.
+  bool _safeVisibility(FormioConditionalRule rule, Map<String, Object?> data) {
+    try {
+      return _evaluateVisibility(rule, data);
+    } on Object catch (error) {
+      _debugReport('conditional', error);
+      return true;
+    }
+  }
+
+  Object? _safeCalculation(Object calcRule, Map<String, Object?> data) {
+    try {
+      return _evaluateCalculation(calcRule, data);
+    } on Object catch (error) {
+      _debugReport('calculateValue', error);
+      return null;
+    }
+  }
+
+  String? _safeValidate({
+    required FormioComponentSchema component,
+    required Object? value,
+    required Map<String, Object?> data,
+    required FormioLocalizations localizations,
+  }) {
+    try {
+      return validator.validate(
+        component: component,
+        value: value,
+        data: data,
+        localizations: localizations,
+      );
+    } on Object catch (error) {
+      _debugReport('validate', error);
+      return null;
+    }
+  }
+
+  static void _debugReport(String phase, Object error) {
+    assert(() {
+      debugPrint('formio_flutter: $phase evaluation failed: $error');
+      return true;
+    }());
   }
 
   bool _evaluateVisibility(
@@ -694,6 +789,9 @@ class FormioController extends ChangeNotifier {
 
     final notifier = _fieldNotifiers[node.key];
     if (notifier == null) return;
+    final requestId = (_remoteRequestIds[node.key] ?? 0) + 1;
+    _remoteRequestIds[node.key] = requestId;
+    bool isStale() => _disposed || _remoteRequestIds[node.key] != requestId;
     notifier.value = notifier.value.copyWith(isLoadingOptions: true);
 
     try {
@@ -702,7 +800,7 @@ class FormioController extends ChangeNotifier {
         component: node,
         headers: networkHeaders,
       );
-      if (_disposed) return;
+      if (isStale()) return;
 
       Object? rawArray = payload;
       if (node.selectValuesPath != null && payload is Map) {
@@ -752,15 +850,17 @@ class FormioController extends ChangeNotifier {
         remoteOptions: List<FormioSelectOption>.unmodifiable(options),
       );
     } catch (_) {
-      if (!_disposed) {
+      if (!isStale()) {
         notifier.value = notifier.value.copyWith(isLoadingOptions: false);
       }
     }
   }
 
   void _emitDataMutation() {
-    final snapshot = toSubmissionMap();
-    onChanged?.call(snapshot);
+    final changed = onChanged;
+    if (changed != null) {
+      changed(toSubmissionMap());
+    }
     if (onDraftChanged != null) {
       _draftTimer?.cancel();
       _draftTimer = Timer(draftDebounceDuration, () {

@@ -149,6 +149,8 @@ class FormioForm extends StatefulWidget {
 
 class _FormioFormState extends State<FormioForm> {
   FormioController? _internalController;
+  FormioController? _attachedController;
+  final Map<int, GlobalKey> _slotKeys = <int, GlobalKey>{};
 
   FormioController get _effectiveController =>
       widget.controller ?? _internalController!;
@@ -159,11 +161,13 @@ class _FormioFormState extends State<FormioForm> {
     if (widget.controller == null) {
       _internalController = _createInternalController();
     }
+    _attach(_effectiveController);
   }
 
   @override
   void didUpdateWidget(covariant FormioForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _detach();
     if (widget.controller != null && _internalController != null) {
       _internalController!.dispose();
       _internalController = null;
@@ -174,6 +178,28 @@ class _FormioFormState extends State<FormioForm> {
         widget.schema != oldWidget.schema) {
       _internalController!.updateSchema(widget.schema!);
     }
+    _attach(_effectiveController);
+  }
+
+  void _attach(FormioController controller) {
+    _attachedController = controller;
+    controller
+      ..addListener(_handleControllerChanged)
+      ..revealFieldDelegate = _revealField;
+  }
+
+  void _detach() {
+    final controller = _attachedController;
+    if (controller == null) return;
+    controller.removeListener(_handleControllerChanged);
+    if (controller.revealFieldDelegate == _revealField) {
+      controller.revealFieldDelegate = null;
+    }
+    _attachedController = null;
+  }
+
+  void _handleControllerChanged() {
+    if (mounted) setState(() {});
   }
 
   FormioController _createInternalController() {
@@ -191,10 +217,111 @@ class _FormioFormState extends State<FormioForm> {
 
   @override
   void dispose() {
+    _detach();
     _internalController?.dispose();
     _internalController = null;
     super.dispose();
   }
+
+  static bool _subtreeContains(FormioComponentSchema node, String key) {
+    if (node.key == key) return true;
+    if (node.isRepeatingGrid) return false;
+    for (final child in node.components) {
+      if (_subtreeContains(child, key)) return true;
+    }
+    for (final col in node.columns) {
+      for (final child in col.components) {
+        if (_subtreeContains(child, key)) return true;
+      }
+    }
+    for (final row in node.tableRows) {
+      for (final cell in row) {
+        for (final child in cell) {
+          if (_subtreeContains(child, key)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Reveals component [key] even when it lives on another wizard page or in
+  /// a lazily built (`ListView` / `SliverList`) region that is not mounted yet.
+  Future<void> _revealField(String key) async {
+    final controller = _effectiveController;
+    if (controller.schema.isWizard) {
+      final pages = controller.schema.wizardPages;
+      final pageIndex = pages.indexWhere((p) => _subtreeContains(p, key));
+      if (pageIndex >= 0 && pageIndex < controller.currentWizardStep) {
+        controller.jumpToWizardStep(pageIndex);
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      if (!mounted) return;
+      return controller.ensureFieldVisible(key);
+    }
+
+    final topNodes = _visibleTopNodes(controller, FormioLocalizations.en);
+    final targetIndex = topNodes.indexWhere((n) => _subtreeContains(n, key));
+    const maxSteps = 80;
+    for (var step = 0; step < maxSteps && mounted; step++) {
+      if (controller.anchorKeyFor(key).currentContext != null) break;
+      if (targetIndex < 0) return;
+
+      BuildContext? builtContext;
+      var maxBuiltIndex = -1;
+      _slotKeys.forEach((index, slotKey) {
+        final slotContext = slotKey.currentContext;
+        if (slotContext == null) return;
+        builtContext ??= slotContext;
+        if (index > maxBuiltIndex) maxBuiltIndex = index;
+      });
+      final anchorContext = builtContext;
+      if (anchorContext == null || !anchorContext.mounted) return;
+      final position = Scrollable.maybeOf(anchorContext)?.position;
+      if (position == null || !position.hasContentDimensions) return;
+
+      final delta = position.viewportDimension * 0.85;
+      final next =
+          (targetIndex > maxBuiltIndex
+                  ? position.pixels + delta
+                  : position.pixels - delta)
+              .clamp(position.minScrollExtent, position.maxScrollExtent);
+      if (next == position.pixels) break;
+      position.jumpTo(next);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted) return;
+    await controller.ensureFieldVisible(key);
+  }
+
+  List<FormioComponentSchema> _visibleTopNodes(
+    FormioController controller,
+    FormioLocalizations loc,
+  ) {
+    final nodes = controller.schema.components
+        .where((c) => !c.hidden && c.type != 'hidden')
+        .toList();
+    if (widget.showDefaultSubmitButton &&
+        !controller.readOnly &&
+        !_schemaContainsSubmitButton(nodes)) {
+      nodes.add(
+        FormioComponentSchema(
+          key: '__default_submit__',
+          type: 'button',
+          label: loc.submitLabel,
+          input: false,
+        ),
+      );
+    }
+    return nodes;
+  }
+
+  Widget _slot(int index, Widget child) => KeyedSubtree(
+    key: _slotKeys.putIfAbsent(
+      index,
+      () => GlobalKey(debugLabel: 'formio_slot_$index'),
+    ),
+    child: child,
+  );
 
   void _handleSubmit(FormioLocalizations loc) {
     final result = _effectiveController.validateAll(localizations: loc);
@@ -281,27 +408,13 @@ class _FormioFormState extends State<FormioForm> {
         SingleChildScrollView(
           physics: widget.physics,
           padding: widget.padding,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           child: wizardWidget,
         ),
       );
     }
 
-    final visibleTopNodes = controller.schema.components
-        .where((c) => !c.hidden && c.type != 'hidden')
-        .toList();
-
-    if (widget.showDefaultSubmitButton &&
-        !controller.readOnly &&
-        !_schemaContainsSubmitButton(visibleTopNodes)) {
-      visibleTopNodes.add(
-        FormioComponentSchema(
-          key: '__default_submit__',
-          type: 'button',
-          label: loc.submitLabel,
-          input: false,
-        ),
-      );
-    }
+    final visibleTopNodes = _visibleTopNodes(controller, loc);
 
     if (widget._isSliver) {
       return SliverPadding(
@@ -315,14 +428,17 @@ class _FormioFormState extends State<FormioForm> {
               theme: effectiveTheme,
               localizations: loc,
             );
-            return wrapWithTheme(
-              Padding(
-                padding: EdgeInsetsDirectional.only(
-                  bottom: index < visibleTopNodes.length - 1
-                      ? effectiveTheme.fieldSpacing
-                      : 0,
+            return _slot(
+              index,
+              wrapWithTheme(
+                Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    bottom: index < visibleTopNodes.length - 1
+                        ? effectiveTheme.fieldSpacing
+                        : 0,
+                  ),
+                  child: child,
                 ),
-                child: child,
               ),
             );
           },
@@ -358,14 +474,18 @@ class _FormioFormState extends State<FormioForm> {
       ListView.separated(
         physics: widget.physics,
         padding: widget.padding,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         itemCount: visibleTopNodes.length,
         separatorBuilder: (sepContext, sepIndex) =>
             SizedBox(height: effectiveTheme.fieldSpacing),
-        itemBuilder: (itemContext, index) => _buildIsolatedNode(
-          context: itemContext,
-          component: visibleTopNodes[index],
-          theme: effectiveTheme,
-          localizations: loc,
+        itemBuilder: (itemContext, index) => _slot(
+          index,
+          _buildIsolatedNode(
+            context: itemContext,
+            component: visibleTopNodes[index],
+            theme: effectiveTheme,
+            localizations: loc,
+          ),
         ),
       ),
     );
@@ -414,7 +534,7 @@ class _FormioFormState extends State<FormioForm> {
             : _buildDefaultComponent(buildCtx);
 
         return KeyedSubtree(
-          key: controller.anchorKeyFor(component.key),
+          key: component.input ? controller.anchorKeyFor(component.key) : null,
           child: rendered,
         );
       },

@@ -24,6 +24,28 @@ class FormioValidator {
 
   static final RegExp _whitespaceSplit = RegExp(r'\s+');
 
+  static const int _maxCachedPatterns = 64;
+  static final Map<String, RegExp?> _patternCache = <String, RegExp?>{};
+
+  /// Returns a cached compiled [RegExp] for [pattern], or `null` when the
+  /// remote pattern is malformed.
+  static RegExp? _compilePattern(String pattern) {
+    if (_patternCache.containsKey(pattern)) {
+      return _patternCache[pattern];
+    }
+    RegExp? compiled;
+    try {
+      compiled = RegExp(pattern);
+    } on FormatException {
+      compiled = null;
+    }
+    if (_patternCache.length >= _maxCachedPatterns) {
+      _patternCache.remove(_patternCache.keys.first);
+    }
+    _patternCache[pattern] = compiled;
+    return compiled;
+  }
+
   /// Validates [value] for [component] within full form [data] and returns a
   /// localized error message, or `null` when valid.
   String? validate({
@@ -151,16 +173,13 @@ class FormioValidator {
         }
       }
       if (rules.pattern != null) {
-        try {
-          if (!RegExp(rules.pattern!).hasMatch(value)) {
-            return rules.customMessage ??
-                localizations.formatFieldError(
-                  localizations.invalidPatternTemplate,
-                  fieldLabel,
-                );
-          }
-        } on FormatException {
-          // Malformed remote regex patterns must never crash the mobile app.
+        final regex = _compilePattern(rules.pattern!);
+        if (regex != null && !regex.hasMatch(value)) {
+          return rules.customMessage ??
+              localizations.formatFieldError(
+                localizations.invalidPatternTemplate,
+                fieldLabel,
+              );
         }
       }
     }

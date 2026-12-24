@@ -116,7 +116,7 @@ class _StudioHomeScreen extends StatefulWidget {
 }
 
 class _StudioHomeScreenState extends State<_StudioHomeScreen> {
-  int _tabIndex = 0;
+  final ValueNotifier<int> _tabIndex = ValueNotifier<int>(0);
   final Set<int> _visitedTabs = <int>{0};
   bool _viewerUsesSchema = true;
   late final TextEditingController _liveJsonController;
@@ -159,6 +159,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
 
   @override
   void dispose() {
+    _tabIndex.dispose();
     _draftFieldCount.dispose();
     _liveJsonController.dispose();
     super.dispose();
@@ -220,12 +221,44 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
     final lang = widget.locale.languageCode;
     final baseTheme = FormioThemeData.fromMaterialTheme(Theme.of(context))
         .copyWith(visualStyle: widget.visualStyle);
+    final tabs = <Widget>[
+      _buildEnterpriseSliverTab(loc, lang),
+      _buildWizardTab(loc, lang),
+      _buildCustomRegistryTab(loc, lang),
+      _buildViewerAndPlaygroundTab(loc, lang),
+    ];
+    final destinations = <NavigationDestination>[
+      NavigationDestination(
+        icon: const Icon(Icons.assignment_outlined),
+        selectedIcon: const Icon(Icons.assignment_rounded),
+        label: loc.tabEnterprise,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.linear_scale_rounded),
+        selectedIcon: const Icon(Icons.route_rounded),
+        label: loc.tabWizard,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.auto_awesome_outlined),
+        selectedIcon: const Icon(Icons.auto_awesome_rounded),
+        label: loc.tabCustom,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.visibility_outlined),
+        selectedIcon: const Icon(Icons.visibility_rounded),
+        label: loc.tabViewer,
+      ),
+    ];
 
     return FormioTheme(
       data: baseTheme,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(loc.appTitle, overflow: TextOverflow.ellipsis),
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(loc.appTitle, maxLines: 1),
+          ),
           actions: <Widget>[
             ValueListenableBuilder<int?>(
               valueListenable: _draftFieldCount,
@@ -288,54 +321,35 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 880),
-            child: IndexedStack(
-              index: _tabIndex,
-              children: <Widget>[
-                _buildEnterpriseSliverTab(loc, lang),
-                _visitedTabs.contains(1)
-                    ? _buildWizardTab(loc, lang)
-                    : const SizedBox.shrink(),
-                _visitedTabs.contains(2)
-                    ? _buildCustomRegistryTab(loc, lang)
-                    : const SizedBox.shrink(),
-                _visitedTabs.contains(3)
-                    ? _buildViewerAndPlaygroundTab(loc, lang)
-                    : const SizedBox.shrink(),
-              ],
+            child: ValueListenableBuilder<int>(
+              valueListenable: _tabIndex,
+              builder: (stackContext, activeIndex, _) => IndexedStack(
+                index: activeIndex,
+                children: <Widget>[
+                  for (var i = 0; i < tabs.length; i++)
+                    _visitedTabs.contains(i)
+                        ? tabs[i]
+                        : const SizedBox.shrink(),
+                ],
+              ),
             ),
           ),
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tabIndex,
-          onDestinationSelected: (idx) => setState(() {
-            _tabIndex = idx;
-            _visitedTabs.add(idx);
-          }),
-          destinations: <NavigationDestination>[
-            NavigationDestination(
-              icon: const Icon(Icons.assignment_outlined),
-              selectedIcon: const Icon(Icons.assignment_rounded),
-              label: loc.tabEnterprise,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.linear_scale_rounded),
-              selectedIcon: const Icon(Icons.route_rounded),
-              label: loc.tabWizard,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.auto_awesome_outlined),
-              selectedIcon: const Icon(Icons.auto_awesome_rounded),
-              label: loc.tabCustom,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.visibility_outlined),
-              selectedIcon: const Icon(Icons.visibility_rounded),
-              label: loc.tabViewer,
-            ),
-          ],
+        bottomNavigationBar: ValueListenableBuilder<int>(
+          valueListenable: _tabIndex,
+          builder: (navContext, activeIndex, _) => NavigationBar(
+            selectedIndex: activeIndex,
+            onDestinationSelected: _selectTab,
+            destinations: destinations,
+          ),
         ),
       ),
     );
+  }
+
+  void _selectTab(int index) {
+    _visitedTabs.add(index);
+    _tabIndex.value = index;
   }
 
   Widget _buildInfoBanner(String message, IconData icon) {
@@ -368,6 +382,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   Widget _buildEnterpriseSliverTab(ExampleLocalizations loc, String lang) {
     final schema = DemoSchemas.enterpriseSchema(lang);
     return CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: <Widget>[
         SliverToBoxAdapter(
           child: _buildInfoBanner(loc.enterpriseBanner, Icons.bolt_rounded),
@@ -449,6 +464,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   Widget _buildViewerAndPlaygroundTab(ExampleLocalizations loc, String lang) {
     final enterpriseSchema = DemoSchemas.enterpriseSchema(lang);
     return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsetsDirectional.only(bottom: 24),
       children: <Widget>[
         _buildInfoBanner(loc.viewerBanner, Icons.speed_rounded),

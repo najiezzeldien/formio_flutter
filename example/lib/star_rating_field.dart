@@ -38,28 +38,40 @@ class StarRatingField extends StatelessWidget {
           ),
         ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: List<Widget>.generate(5, (index) {
-                final starValue = index + 1;
-                final filled = starValue <= currentRating;
-                return IconButton(
-                  visualDensity: VisualDensity.compact,
-                  onPressed: contextData.isReadOnly
-                      ? null
-                      : () => contextData.onChanged(starValue),
-                  icon: Icon(
-                    filled ? Icons.star_rounded : Icons.star_outline_rounded,
-                    color: filled
-                        ? Colors.amber.shade700
-                        : scheme.onSurfaceVariant,
-                    size: 30,
-                  ),
-                );
-              }),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List<Widget>.generate(5, (index) {
+                    final starValue = index + 1;
+                    final filled = starValue <= currentRating;
+                    final label = WesternDigitsNormalizer.normalize(
+                      '$starValue / 5',
+                    );
+                    return IconButton(
+                      tooltip: label,
+                      isSelected: filled,
+                      onPressed: contextData.isReadOnly
+                          ? null
+                          : () => contextData.onChanged(starValue),
+                      icon: Icon(
+                        filled
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
+                        color: filled
+                            ? Colors.amber.shade700
+                            : scheme.onSurfaceVariant,
+                        size: 30,
+                      ),
+                    );
+                  }),
+                ),
+              ),
             ),
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsetsDirectional.symmetric(
                 horizontal: 10,

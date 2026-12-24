@@ -11,6 +11,15 @@ All notable changes to `formio_flutter` are documented in this file.
 * **Fix:** `prefix`/`suffix` adornments (such as `+966` or `SAR`) stay visible on empty inputs.
 * **Improvement:** `FormioController.updateSchema` preserves the active wizard step when the new schema has enough pages.
 * **Feature:** `FormioSubmissionViewer.optionOverrides` resolves labels for remote (`dataSrc: 'url'`) selects; `file` values render as attachment names.
+* **Fix:** children of a conditionally hidden (or `hidden`) panel inherit its visibility, so they are excluded from validation and `clearOnHide` submissions.
+* **Fix:** submit and wizard validation reveal the first invalid field even when it is not mounted yet (lazy `ListView`/`FormioForm.sliver`) or lives on an earlier wizard page.
+* **Fix:** `FormioForm` rebuilds when an external `FormioController` calls `updateSchema`/`reset`.
+* **Fix:** keyless duplicate layout components (buttons, content) no longer collide on `GlobalKey`s.
+* **Fix:** stale remote option responses are discarded when a newer request is in flight.
+* **Security:** malformed rules can no longer crash the host app (evaluation failures fall back safely), and pathological exponents such as `1e999999999` are rejected instead of freezing the UI isolate.
+* **Performance:** conditional/calculation passes only visit reactive components and skip entirely when the schema has none; validation snapshots and `onChanged` payloads are built only when needed; compiled regex patterns are cached; `FormioThemeData` now has value equality so `FormioTheme` stops notifying identical tokens; the signature pad repaints through a `RepaintBoundary` without rebuilding widgets per pointer move.
+* **UX:** text/number fields dismiss the keyboard on outside taps (iOS numeric pads have no return key) and on scroll drag, expose autofill hints, and disable autocorrect for email/URL/phone/password; multi-select sheets use a localized `doneLabel`; the signature pad is announced by screen readers.
+* **Dependencies:** removed the unused `intl` dependency from the package.
 
 ## 1.0.0
 

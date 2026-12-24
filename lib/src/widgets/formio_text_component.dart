@@ -91,6 +91,18 @@ class _FormioTextComponentState extends State<FormioTextComponent> {
       'textarea' => TextInputType.multiline,
       _ => TextInputType.text,
     };
+    final autofillHints = switch (comp.type) {
+      'email' => const <String>[AutofillHints.email],
+      'url' => const <String>[AutofillHints.url],
+      'phoneNumber' => const <String>[AutofillHints.telephoneNumber],
+      'password' => const <String>[AutofillHints.password],
+      _ => null,
+    };
+    final isMachineValue =
+        comp.type == 'email' ||
+        comp.type == 'url' ||
+        comp.type == 'password' ||
+        comp.type == 'phoneNumber';
 
     final formatters = <TextInputFormatter>[
       if (ctx.theme.normalizeDigitsToWestern)
@@ -109,6 +121,13 @@ class _FormioTextComponentState extends State<FormioTextComponent> {
         readOnly: ctx.isReadOnly,
         obscureText: isPassword && _obscurePassword,
         keyboardType: keyboardType,
+        autofillHints: ctx.isReadOnly ? null : autofillHints,
+        autocorrect: !isMachineValue,
+        enableSuggestions: !isMachineValue,
+        textCapitalization: isMachineValue
+            ? TextCapitalization.none
+            : TextCapitalization.sentences,
+        onTapOutside: (_) => _effectiveFocusNode.unfocus(),
         textInputAction: isMultiline
             ? TextInputAction.newline
             : TextInputAction.next,
