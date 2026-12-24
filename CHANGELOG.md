@@ -24,6 +24,7 @@ All notable changes to `formio_flutter` are documented in this file.
 * **iOS/macOS:** on iOS, adaptive `datetime`/`time` fields open native-feeling Cupertino wheels with localized Cancel/Done actions (macOS keeps the pointer-friendly Material calendar; `FormioVisualStyle.cupertino` forces wheels everywhere; Material pickers are used whenever Cupertino localizations are missing); `time` pickers now start from the stored `HH:mm` value.
 * **Desktop & web:** wizard steps and `tabs` chips wrap instead of scrolling horizontally (mouse users could not reach hidden steps); the signature pad shows a precise pointer cursor.
 * **Example:** added Linux and Windows runners and branded web metadata so the studio runs on all six supported platforms.
+* **Packaging:** `LICENSE` now carries the verbatim Apache-2.0 text so pub.dev detects the OSI-approved license (attribution remains in `NOTICE`); verified 160/160 pana points, WASM-ready, and a clean `pub publish --dry-run` on Flutter 3.50.4 / Dart 3.14.4 (latest stable).
 
 ## 1.0.0
 
