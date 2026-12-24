@@ -124,9 +124,6 @@ class _FormioTextComponentState extends State<FormioTextComponent> {
         autofillHints: ctx.isReadOnly ? null : autofillHints,
         autocorrect: !isMachineValue,
         enableSuggestions: !isMachineValue,
-        textCapitalization: isMachineValue
-            ? TextCapitalization.none
-            : TextCapitalization.sentences,
         onTapOutside: (_) => _effectiveFocusNode.unfocus(),
         textInputAction: isMultiline
             ? TextInputAction.newline

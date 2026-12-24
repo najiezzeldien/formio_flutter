@@ -44,6 +44,22 @@ class FormioDecimal implements Comparable<FormioDecimal> {
   /// Whether this decimal is strictly less than zero.
   bool get isNegative => _unscaled.isNegative;
 
+  /// Largest magnitude exactly representable as an `int` on every platform
+  /// (web compiles `int` to IEEE-754 doubles, so integers above `2^53` lose
+  /// precision silently there).
+  static const int _maxSafeIntegerBits = 53;
+
+  /// Returns this value as an `int` when it is integral and exactly
+  /// representable on all platforms (including web/WASM), otherwise `null`.
+  int? toSafeInt() {
+    if (_scale != 0 || _unscaled.bitLength > _maxSafeIntegerBits) return null;
+    return _unscaled.toInt();
+  }
+
+  /// Returns a JSON-friendly value: a platform-safe `int` for integral values,
+  /// or an exact base-10 `String` otherwise (never a lossy `double`).
+  Object toJsonValue() => toSafeInt() ?? format();
+
   /// Parses [input] into an exact [FormioDecimal].
   ///
   /// Automatically normalizes Arabic-Indic (`٠-٩`) and Eastern Arabic-Indic

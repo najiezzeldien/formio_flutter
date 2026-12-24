@@ -1,12 +1,12 @@
 {
-    "name": "formio_flutter_example",
-    "short_name": "formio_flutter_example",
+    "name": "formio_flutter Studio",
+    "short_name": "formio Studio",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#0F766E",
+    "theme_color": "#0F766E",
+    "description": "Interactive bilingual (AR/EN) showcase for formio_flutter.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

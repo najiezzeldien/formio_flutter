@@ -174,9 +174,7 @@ class _FormioNumberComponentState extends State<FormioNumberComponent> {
               ),
             );
           } else if (parsed.scale == 0) {
-            ctx.onChanged(
-              int.tryParse(parsed.unscaled.toString()) ?? parsed.format(),
-            );
+            ctx.onChanged(parsed.toJsonValue());
           } else {
             ctx.onChanged(parsed.format());
           }

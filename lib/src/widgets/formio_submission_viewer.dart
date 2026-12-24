@@ -523,18 +523,41 @@ class FormioSubmissionViewer extends StatelessWidget {
     return WesternDigitsNormalizer.normalize(str);
   }
 
+  /// Splits `camelCase`, `snake_case`, and `kebab-case` keys into title-cased
+  /// words without regex lookbehind (unsupported by older Safari web engines).
   static String _humanizeKey(String rawKey) {
     if (rawKey.isEmpty) return rawKey;
-    final words = rawKey
-        .split(RegExp(r'(?<=[a-z])(?=[A-Z])|[_-]'))
-        .map((w) => w.trim())
-        .where((w) => w.isNotEmpty)
+    final words = <String>[];
+    final buffer = StringBuffer();
+    void flush() {
+      if (buffer.isEmpty) return;
+      words.add(buffer.toString());
+      buffer.clear();
+    }
+
+    for (var i = 0; i < rawKey.length; i++) {
+      final char = rawKey[i];
+      if (char == '_' || char == '-' || char == ' ') {
+        flush();
+        continue;
+      }
+      final isUpper = char != char.toLowerCase() && char == char.toUpperCase();
+      final previous = i > 0 ? rawKey[i - 1] : '';
+      final previousIsLower =
+          previous.isNotEmpty &&
+          previous != previous.toUpperCase() &&
+          previous == previous.toLowerCase();
+      if (isUpper && previousIsLower) flush();
+      buffer.write(char);
+    }
+    flush();
+
+    return words
         .map(
           (w) => w.length > 1
               ? '${w[0].toUpperCase()}${w.substring(1)}'
               : w.toUpperCase(),
         )
-        .toList(growable: false);
-    return words.join(' ');
+        .join(' ');
   }
 }

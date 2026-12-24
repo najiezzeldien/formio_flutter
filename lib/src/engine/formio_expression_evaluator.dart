@@ -384,11 +384,5 @@ class _ExprParser {
     return false;
   }
 
-  static Object _unwrap(FormioDecimal decimal) {
-    if (decimal.scale == 0) {
-      final asInt = int.tryParse(decimal.unscaled.toString());
-      if (asInt != null) return asInt;
-    }
-    return decimal.format();
-  }
+  static Object _unwrap(FormioDecimal decimal) => decimal.toJsonValue();
 }

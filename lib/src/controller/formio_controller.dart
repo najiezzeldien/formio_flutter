@@ -778,8 +778,8 @@ class FormioController extends ChangeNotifier {
       );
     }
     final digits = node.decimalLimit!;
-    final formatted = decimal.format(decimalDigits: digits);
-    return digits == 0 ? (int.tryParse(formatted) ?? formatted) : formatted;
+    if (digits == 0) return decimal.round(decimalDigits: 0).toJsonValue();
+    return decimal.format(decimalDigits: digits);
   }
 
   Future<void> _fetchRemoteOptions(FormioComponentSchema node) async {

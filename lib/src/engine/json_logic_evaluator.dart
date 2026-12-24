@@ -402,13 +402,7 @@ class JsonLogicEvaluator {
     };
   }
 
-  static Object _unwrapDecimal(FormioDecimal decimal) {
-    if (decimal.scale == 0) {
-      final asInt = int.tryParse(decimal.unscaled.toString());
-      if (asInt != null) return asInt;
-    }
-    return decimal.format();
-  }
+  static Object _unwrapDecimal(FormioDecimal decimal) => decimal.toJsonValue();
 }
 
 enum _HigherOrderMode { map, filter, all, some, none }

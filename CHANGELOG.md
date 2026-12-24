@@ -20,6 +20,10 @@ All notable changes to `formio_flutter` are documented in this file.
 * **Performance:** conditional/calculation passes only visit reactive components and skip entirely when the schema has none; validation snapshots and `onChanged` payloads are built only when needed; compiled regex patterns are cached; `FormioThemeData` now has value equality so `FormioTheme` stops notifying identical tokens; the signature pad repaints through a `RepaintBoundary` without rebuilding widgets per pointer move.
 * **UX:** text/number fields dismiss the keyboard on outside taps (iOS numeric pads have no return key) and on scroll drag, expose autofill hints, and disable autocorrect for email/URL/phone/password; multi-select sheets use a localized `doneLabel`; the signature pad is announced by screen readers.
 * **Dependencies:** removed the unused `intl` dependency from the package.
+* **Web/WASM:** integral results are exposed as `int` only when exactly representable on every platform (`FormioDecimal.toSafeInt` / `toJsonValue`); larger values stay exact base-10 strings instead of silently losing precision in JavaScript doubles. Key humanization no longer relies on regex lookbehind (unsupported by older Safari engines). The full test suite now runs on both the Dart VM and Chrome.
+* **iOS/macOS:** on iOS, adaptive `datetime`/`time` fields open native-feeling Cupertino wheels with localized Cancel/Done actions (macOS keeps the pointer-friendly Material calendar; `FormioVisualStyle.cupertino` forces wheels everywhere; Material pickers are used whenever Cupertino localizations are missing); `time` pickers now start from the stored `HH:mm` value.
+* **Desktop & web:** wizard steps and `tabs` chips wrap instead of scrolling horizontally (mouse users could not reach hidden steps); the signature pad shows a precise pointer cursor.
+* **Example:** added Linux and Windows runners and branded web metadata so the studio runs on all six supported platforms.
 
 ## 1.0.0
 

@@ -159,10 +159,10 @@ class _FormioLayoutComponentState extends State<FormioLayoutComponent> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 6),
-            child: Row(
+            child: Wrap(
+              runSpacing: 8,
               children: List<Widget>.generate(comp.components.length, (index) {
                 final tabPanel = comp.components[index];
                 final active = index == safeIndex;

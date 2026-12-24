@@ -1,8 +1,10 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/formio_timezone.dart';
 import '../core/western_digits_normalizer.dart';
 import '../registry/formio_component_build_context.dart';
+import '../theme/formio_visual_style.dart';
 import 'formio_field_chrome.dart';
 
 /// Built-in renderer for Form.io `datetime`, `day`, and `time` components.
@@ -101,12 +103,28 @@ class FormioDateTimeComponent extends StatelessWidget {
     final seedWall = existingInstant != null
         ? contextData.controller.timezone.toDisplayWallClock(existingInstant)
         : nowWall;
+    final useCupertino = _useCupertinoPicker(context);
 
     if (comp.type == 'time' || (!comp.enableDate && comp.enableTime)) {
-      final pickedTime = await showTimePicker(
-        context: context,
-        initialTime: TimeOfDay(hour: seedWall.hour, minute: seedWall.minute),
-      );
+      final seedTime =
+          _parseTimeOfDay(currentRaw) ??
+          TimeOfDay(hour: seedWall.hour, minute: seedWall.minute);
+      TimeOfDay? pickedTime;
+      if (useCupertino) {
+        final picked = await _showCupertinoPicker(
+          context,
+          mode: CupertinoDatePickerMode.time,
+          initial: DateTime(2000, 1, 1, seedTime.hour, seedTime.minute),
+        );
+        if (picked != null) {
+          pickedTime = TimeOfDay(hour: picked.hour, minute: picked.minute);
+        }
+      } else {
+        pickedTime = await showTimePicker(
+          context: context,
+          initialTime: seedTime,
+        );
+      }
       if (pickedTime == null) return;
       final hh = WesternDigitsNormalizer.padInt(pickedTime.hour);
       final mm = WesternDigitsNormalizer.padInt(pickedTime.minute);
@@ -114,24 +132,48 @@ class FormioDateTimeComponent extends StatelessWidget {
       return;
     }
 
-    final pickedDate = await showDatePicker(
-      context: context,
-      initialDate: DateTime(seedWall.year, seedWall.month, seedWall.day),
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2150),
+    final initialDate = DateTime(
+      seedWall.year,
+      seedWall.month,
+      seedWall.day,
+      seedWall.hour,
+      seedWall.minute,
     );
-    if (pickedDate == null || !context.mounted) return;
-
+    DateTime? pickedDate;
     var hour = 0;
     var minute = 0;
-    if (comp.enableTime) {
-      final pickedTime = await showTimePicker(
-        context: context,
-        initialTime: TimeOfDay(hour: seedWall.hour, minute: seedWall.minute),
+
+    if (useCupertino) {
+      pickedDate = await _showCupertinoPicker(
+        context,
+        mode: comp.enableTime
+            ? CupertinoDatePickerMode.dateAndTime
+            : CupertinoDatePickerMode.date,
+        initial: initialDate,
       );
-      if (pickedTime != null) {
-        hour = pickedTime.hour;
-        minute = pickedTime.minute;
+      if (pickedDate == null) return;
+      if (comp.enableTime) {
+        hour = pickedDate.hour;
+        minute = pickedDate.minute;
+      }
+    } else {
+      pickedDate = await showDatePicker(
+        context: context,
+        initialDate: DateTime(seedWall.year, seedWall.month, seedWall.day),
+        firstDate: DateTime(1900),
+        lastDate: DateTime(2150),
+      );
+      if (pickedDate == null || !context.mounted) return;
+
+      if (comp.enableTime) {
+        final pickedTime = await showTimePicker(
+          context: context,
+          initialTime: TimeOfDay(hour: seedWall.hour, minute: seedWall.minute),
+        );
+        if (pickedTime != null) {
+          hour = pickedTime.hour;
+          minute = pickedTime.minute;
+        }
       }
     }
 
@@ -156,5 +198,94 @@ class FormioDateTimeComponent extends StatelessWidget {
     }
 
     contextData.onChanged(FormioTimezone.toUtcIso8601(utcInstant));
+  }
+
+  /// Uses native-feeling Cupertino wheels on iOS (or everywhere when forced via
+  /// [FormioVisualStyle.cupertino]) as long as Cupertino localizations exist
+  /// for the active locale. macOS keeps the Material calendar in adaptive mode
+  /// because pointer users navigate calendars faster than drum-roll wheels.
+  bool _useCupertinoPicker(BuildContext context) {
+    final wantsCupertino = switch (contextData.theme.visualStyle) {
+      FormioVisualStyle.cupertino => true,
+      FormioVisualStyle.material => false,
+      FormioVisualStyle.adaptive =>
+        Theme.of(context).platform == TargetPlatform.iOS,
+    };
+    return wantsCupertino &&
+        Localizations.of<CupertinoLocalizations>(
+              context,
+              CupertinoLocalizations,
+            ) !=
+            null;
+  }
+
+  static TimeOfDay? _parseTimeOfDay(String raw) {
+    final match = RegExp(r'^(\d{1,2}):(\d{2})')
+        .firstMatch(WesternDigitsNormalizer.normalize(raw.trim()));
+    if (match == null) return null;
+    final hour = int.parse(match.group(1)!);
+    final minute = int.parse(match.group(2)!);
+    if (hour > 23 || minute > 59) return null;
+    return TimeOfDay(hour: hour, minute: minute);
+  }
+
+  Future<DateTime?> _showCupertinoPicker(
+    BuildContext context, {
+    required CupertinoDatePickerMode mode,
+    required DateTime initial,
+  }) async {
+    final loc = contextData.localizations;
+    final hasDate = mode != CupertinoDatePickerMode.time;
+    final minimum = DateTime(1900);
+    final maximum = DateTime(2150, 12, 31, 23, 59);
+    final seed = !hasDate
+        ? initial
+        : (initial.isBefore(minimum)
+              ? minimum
+              : (initial.isAfter(maximum) ? maximum : initial));
+    var selected = seed;
+    final use24h = MediaQuery.alwaysUse24HourFormatOf(context);
+
+    final confirmed = await showCupertinoModalPopup<bool>(
+      context: context,
+      builder: (popupContext) => Container(
+        height: 300,
+        color: CupertinoColors.systemBackground.resolveFrom(popupContext),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: <Widget>[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  CupertinoButton(
+                    onPressed: () => Navigator.of(popupContext).pop(false),
+                    child: Text(loc.cancelLabel),
+                  ),
+                  CupertinoButton(
+                    onPressed: () => Navigator.of(popupContext).pop(true),
+                    child: Text(
+                      loc.doneLabel,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+              Expanded(
+                child: CupertinoDatePicker(
+                  mode: mode,
+                  initialDateTime: seed,
+                  minimumDate: hasDate ? minimum : null,
+                  maximumDate: hasDate ? maximum : null,
+                  use24hFormat: use24h,
+                  onDateTimeChanged: (value) => selected = value,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return confirmed == true ? selected : null;
   }
 }

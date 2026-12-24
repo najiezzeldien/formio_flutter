@@ -163,12 +163,17 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
                               ..onEnd = interactive ? _handlePanEnd : null;
                           }),
                     },
-                    child: RepaintBoundary(
-                      child: CustomPaint(
-                        size: Size.infinite,
-                        painter: _SignaturePainter(
-                          ink: _ink,
-                          inkColor: scheme.onSurface,
+                    child: MouseRegion(
+                      cursor: ctx.isReadOnly
+                          ? SystemMouseCursors.basic
+                          : SystemMouseCursors.precise,
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          size: Size.infinite,
+                          painter: _SignaturePainter(
+                            ink: _ink,
+                            inkColor: scheme.onSurface,
+                          ),
                         ),
                       ),
                     ),

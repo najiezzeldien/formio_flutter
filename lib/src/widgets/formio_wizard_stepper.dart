@@ -92,81 +92,79 @@ class FormioWizardStepper extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: List<Widget>.generate(pages.length, (index) {
-                    final completed = index < activeStep;
-                    final current = index == activeStep;
-                    final stepNumber = WesternDigitsNormalizer.normalize(
-                      (index + 1).toString(),
-                    );
-                    return Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 8),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(999),
-                        onTap: () => controller.jumpToWizardStep(
-                          index,
-                          localizations: loc,
+              Wrap(
+                runSpacing: 8,
+                children: List<Widget>.generate(pages.length, (index) {
+                  final completed = index < activeStep;
+                  final current = index == activeStep;
+                  final stepNumber = WesternDigitsNormalizer.normalize(
+                    (index + 1).toString(),
+                  );
+                  return Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => controller.jumpToWizardStep(
+                        index,
+                        localizations: loc,
+                      ),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
                         ),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          padding: const EdgeInsetsDirectional.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
-                            color: current
-                                ? primary
-                                : (completed
-                                      ? primary.withValues(alpha: 0.12)
-                                      : scheme.surfaceContainerLow),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              if (completed)
-                                Icon(
-                                  Icons.check_rounded,
-                                  size: 15,
-                                  color: primary,
-                                )
-                              else
-                                Text(
-                                  stepNumber,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: current
-                                        ? scheme.onPrimary
-                                        : scheme.onSurfaceVariant,
-                                  ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          color: current
+                              ? primary
+                              : (completed
+                                    ? primary.withValues(alpha: 0.12)
+                                    : scheme.surfaceContainerLow),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            if (completed)
+                              Icon(
+                                Icons.check_rounded,
+                                size: 15,
+                                color: primary,
+                              )
+                            else
+                              Text(
+                                stepNumber,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: current
+                                      ? scheme.onPrimary
+                                      : scheme.onSurfaceVariant,
                                 ),
-                              if (pages[index].label.isNotEmpty) ...<Widget>[
-                                const SizedBox(width: 6),
-                                Text(
-                                  pages[index].label,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: current
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: current
-                                        ? scheme.onPrimary
-                                        : (completed
-                                              ? primary
-                                              : scheme.onSurfaceVariant),
-                                  ),
+                              ),
+                            if (pages[index].label.isNotEmpty) ...<Widget>[
+                              const SizedBox(width: 6),
+                              Text(
+                                pages[index].label,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: current
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: current
+                                      ? scheme.onPrimary
+                                      : (completed
+                                            ? primary
+                                            : scheme.onSurfaceVariant),
                                 ),
-                              ],
+                              ),
                             ],
-                          ),
+                          ],
                         ),
                       ),
-                    );
-                  }),
-                ),
+                    ),
+                  );
+                }),
               ),
             ],
           ),
