@@ -2,6 +2,12 @@
 
 All notable changes to `formio_kit` are documented in this file.
 
+## 1.0.3
+
+* **Form.io `logic` engine, `customDefaultValue`, and JS `Date` math parity:** added runtime evaluation of Form.io `logic` triggers (`javascript`, `simple`, `json`) and actions (`property: hidden / disabled / validate.required`, `value`), allowing initially `hidden: true` fields (such as return-date pickers revealed after picking a start date) to show, hide, and validate dynamically. Added `customDefaultValue` evaluation (`value = new Date()`), JS `Date` relational comparisons (`new Date(a) < new Date(b)`) and epoch arithmetic (`dateB - dateA`), and JSONLogic `reduce` and `_round` operators.
+* **Validation & schema parsing fixes:** ignored blank `"validate": { "json": "" }` strings emitted by Form.io Designer so selecting dropdown or radio options never triggers false pattern errors; resolved `panel` titles from `title` instead of generic `'Panel'` labels; suppressed generic `'Table'` / `'Data Grid'` titles; and prevented default `timePicker` metadata blocks from forcing clock pickers on date-only `datetime` fields.
+* **`Choices.js`-style inline anchored dropdowns & RTL input polish:** upgraded `select` fields to an anchored `OverlayPortal` + `LayerLink` dropdown card attached directly below/above the input with focus ring, one-tap clear (`×`), removable multi-select chips, inline search bar, and `O(1)` fixed-extent virtualized scrolling (`itemExtent: 44`). Added horizontal `inline: true` `radio` layout, input-group calendar/clock addon badges, crisp `disabledFillColor`/`disabledTextStyle` tokens (avoiding washed-out 38% disabled text), and right-aligned Western numerals in RTL layouts.
+
 ## 1.0.2
 
 * **Per-node widget identity & shared-key synchronization:** decoupled widget-tree node identity (`nodeListenable`, `nodeStateOf`, `anchorKeyForComponent`, `focusNodeForComponent`, `scrollToComponent`, `ensureComponentVisible`) from shared `submission.data[key]` binding in `FormioController` and `FormioForm`. Enterprise Form.io schemas that reuse the same `key` across multiple visible inputs, summary headers, conditional branches, or default layout containers (`panel`, `columns`, `table`, `fieldset`, `well`) now render with zero `GlobalKey`, `FocusNode`, or parent-visibility collisions while keeping two-way values synchronized in `O(1)`.

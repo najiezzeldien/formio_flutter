@@ -9,21 +9,32 @@ import 'formio_field_chrome.dart';
 
 /// Built-in renderer for Form.io `datetime`, `day`, and `time` components.
 ///
-/// Persists values strictly in UTC ISO-8601 (`datetime`/`day`) or `HH:mm`
-/// Western digits (`time`), converting to the controller's [FormioTimezone] at
-/// the display boundary.
+/// Renders an input-group control with a dedicated calendar/clock addon badge,
+/// persists values strictly in UTC ISO-8601 (`datetime`/`day`) or `HH:mm`
+/// Western digits (`time`), and formats display timestamps in the controller's
+/// [FormioTimezone].
 class FormioDateTimeComponent extends StatelessWidget {
   /// Creates a date/time picker Form.io component.
-  const FormioDateTimeComponent({required this.contextData, super.key});
+  const FormioDateTimeComponent({
+    required this.contextData,
+    this.suppressChrome = false,
+    super.key,
+  });
 
   /// Component build context supplying schema, state, theme, and callbacks.
   final FormioComponentBuildContext contextData;
+
+  /// Whether to render only the bare picker box without [FormioFieldChrome].
+  final bool suppressChrome;
 
   @override
   Widget build(BuildContext context) {
     final comp = contextData.component;
     final state = contextData.fieldState;
+    final theme = contextData.theme;
     final loc = contextData.localizations;
+    final isReadOnly = contextData.isReadOnly;
+    final hasError = state.errorText != null;
     final scheme = Theme.of(context).colorScheme;
     final formatted = _formatCurrentValue();
     final placeholder = comp.placeholder.isNotEmpty
@@ -32,44 +43,105 @@ class FormioDateTimeComponent extends StatelessWidget {
               ? loc.selectTimePlaceholder
               : loc.selectDatePlaceholder);
 
-    return FormioFieldChrome(
-      component: comp,
-      errorText: state.errorText,
+    final activePrimary = theme.primaryColor ?? scheme.primary;
+    final activeError = theme.errorColor ?? scheme.error;
+    final restingBorder = theme.borderColor ?? scheme.outlineVariant;
+    final inactiveBorder =
+        theme.disabledBorderColor ?? restingBorder.withValues(alpha: 0.75);
+    final editableFill = theme.inputFillColor ?? Colors.white;
+    final inactiveFill =
+        theme.disabledFillColor ??
+        (Theme.of(context).brightness == Brightness.dark
+            ? scheme.surfaceContainerHighest.withValues(alpha: 0.30)
+            : const Color(0xFFF1F4F9));
+    final addonBg =
+        theme.addonBackgroundColor ?? activePrimary.withValues(alpha: 0.09);
+    final addonFg = theme.addonIconColor ?? activePrimary;
+    final borderColor = hasError
+        ? activeError
+        : (isReadOnly ? inactiveBorder : restingBorder);
+
+    final box = Material(
+      color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(
-          contextData.theme.inputBorderRadius,
-        ),
-        onTap: contextData.isReadOnly ? null : () => _pickValue(context),
-        child: InputDecorator(
-          decoration: contextData.theme.buildInputDecoration(
-            context,
-            hasError: state.errorText != null,
-            enabled: !contextData.isReadOnly,
-            prefixIcon: Icon(
-              comp.type == 'time'
-                  ? Icons.schedule_rounded
-                  : Icons.calendar_today_outlined,
-              size: 19,
-            ),
-            suffixIcon: (formatted.isNotEmpty && !contextData.isReadOnly)
-                ? IconButton(
-                    tooltip: loc.clearLabel,
-                    onPressed: () => contextData.onChanged(null),
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                  )
-                : null,
+        borderRadius: BorderRadius.circular(theme.inputBorderRadius),
+        onTap: isReadOnly ? null : () => _pickValue(context),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          decoration: BoxDecoration(
+            color: isReadOnly ? inactiveFill : editableFill,
+            borderRadius: BorderRadius.circular(theme.inputBorderRadius),
+            border: Border.all(color: borderColor, width: hasError ? 1.4 : 1.0),
           ),
-          child: Text(
-            formatted.isEmpty ? placeholder : formatted,
-            textDirection: TextDirection.ltr,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: formatted.isEmpty
-                  ? scheme.onSurfaceVariant
-                  : scheme.onSurface,
+          clipBehavior: Clip.antiAlias,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(
+                  child: Padding(
+                    padding: theme.contentPadding,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        formatted.isEmpty ? placeholder : formatted,
+                        textDirection: TextDirection.ltr,
+                        style: formatted.isEmpty
+                            ? theme.effectiveHintTextStyle(context)
+                            : theme.effectiveInputTextStyle(
+                                context,
+                                isReadOnly: isReadOnly,
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (formatted.isNotEmpty && !isReadOnly)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => contextData.onChanged(null),
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 8,
+                      ),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 17,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                Container(
+                  width: 42,
+                  decoration: BoxDecoration(
+                    color: isReadOnly ? inactiveFill : addonBg,
+                    border: BorderDirectional(
+                      start: BorderSide(color: borderColor),
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    comp.type == 'time'
+                        ? Icons.schedule_rounded
+                        : Icons.calendar_today_outlined,
+                    size: 18,
+                    color: isReadOnly ? scheme.onSurfaceVariant : addonFg,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       ),
+    );
+
+    if (suppressChrome) return box;
+
+    return FormioFieldChrome(
+      component: comp,
+      errorText: state.errorText,
+      isRequiredOverride: state.isRequired,
+      child: box,
     );
   }
 
@@ -81,6 +153,29 @@ class FormioDateTimeComponent extends StatelessWidget {
 
     if (contextData.component.type == 'time') {
       return WesternDigitsNormalizer.normalize(str);
+    }
+
+    final pattern = contextData.component.dateFormat;
+    if (pattern != null && pattern.contains('a')) {
+      final parsed = DateTime.tryParse(str);
+      if (parsed != null) {
+        final hasZone = RegExp(r'(?:Z|[+-]\d{2}:?\d{2})$').hasMatch(str);
+        final wall = hasZone
+            ? contextData.controller.timezone.toDisplayWallClock(parsed)
+            : parsed;
+        final yyyy = WesternDigitsNormalizer.padInt(wall.year, 4);
+        final mm = WesternDigitsNormalizer.padInt(wall.month);
+        final dd = WesternDigitsNormalizer.padInt(wall.day);
+        if (!contextData.component.enableTime) {
+          return '$yyyy-$mm-$dd';
+        }
+        final isPm = wall.hour >= 12;
+        final hour12 = wall.hour % 12 == 0 ? 12 : wall.hour % 12;
+        final hh = WesternDigitsNormalizer.padInt(hour12);
+        final min = WesternDigitsNormalizer.padInt(wall.minute);
+        final period = isPm ? 'PM' : 'AM';
+        return '$yyyy-$mm-$dd $hh:$min $period';
+      }
     }
 
     final formatted = contextData.controller.timezone.formatIsoString(
@@ -170,6 +265,9 @@ class FormioDateTimeComponent extends StatelessWidget {
         if (pickedTime != null) {
           hour = pickedTime.hour;
           minute = pickedTime.minute;
+        } else {
+          hour = seedWall.hour;
+          minute = seedWall.minute;
         }
       }
     }
@@ -197,10 +295,6 @@ class FormioDateTimeComponent extends StatelessWidget {
     contextData.onChanged(FormioTimezone.toUtcIso8601(utcInstant));
   }
 
-  /// Uses native-feeling Cupertino wheels on iOS (or everywhere when forced via
-  /// [FormioVisualStyle.cupertino]) as long as Cupertino localizations exist
-  /// for the active locale. macOS keeps the Material calendar in adaptive mode
-  /// because pointer users navigate calendars faster than drum-roll wheels.
   bool _useCupertinoPicker(BuildContext context) {
     final wantsCupertino = switch (contextData.theme.visualStyle) {
       FormioVisualStyle.cupertino => true,
@@ -245,44 +339,80 @@ class FormioDateTimeComponent extends StatelessWidget {
 
     final confirmed = await showCupertinoModalPopup<bool>(
       context: context,
-      builder: (popupContext) => Container(
-        height: 300,
-        color: CupertinoColors.systemBackground.resolveFrom(popupContext),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            children: <Widget>[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: <Widget>[
-                  CupertinoButton(
-                    onPressed: () => Navigator.of(popupContext).pop(false),
-                    child: Text(loc.cancelLabel),
-                  ),
-                  CupertinoButton(
-                    onPressed: () => Navigator.of(popupContext).pop(true),
-                    child: Text(
-                      loc.doneLabel,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-              Expanded(
-                child: CupertinoDatePicker(
-                  mode: mode,
-                  initialDateTime: seed,
-                  minimumDate: hasDate ? minimum : null,
-                  maximumDate: hasDate ? maximum : null,
-                  use24hFormat: use24h,
-                  onDateTimeChanged: (value) => selected = value,
-                ),
-              ),
-            ],
-          ),
-        ),
+      builder: (popupContext) => _FormioCupertinoPickerSheet(
+        mode: mode,
+        seed: seed,
+        minimumDate: hasDate ? minimum : null,
+        maximumDate: hasDate ? maximum : null,
+        use24hFormat: use24h,
+        cancelLabel: loc.cancelLabel,
+        doneLabel: loc.doneLabel,
+        onChanged: (val) => selected = val,
       ),
     );
     return confirmed == true ? selected : null;
+  }
+}
+
+class _FormioCupertinoPickerSheet extends StatelessWidget {
+  const _FormioCupertinoPickerSheet({
+    required this.mode,
+    required this.seed,
+    required this.minimumDate,
+    required this.maximumDate,
+    required this.use24hFormat,
+    required this.cancelLabel,
+    required this.doneLabel,
+    required this.onChanged,
+  });
+
+  final CupertinoDatePickerMode mode;
+  final DateTime seed;
+  final DateTime? minimumDate;
+  final DateTime? maximumDate;
+  final bool use24hFormat;
+  final String cancelLabel;
+  final String doneLabel;
+  final ValueChanged<DateTime> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 300,
+      color: CupertinoColors.systemBackground.resolveFrom(context),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: <Widget>[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                CupertinoButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: Text(cancelLabel),
+                ),
+                CupertinoButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: Text(
+                    doneLabel,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+            Expanded(
+              child: CupertinoDatePicker(
+                mode: mode,
+                initialDateTime: seed,
+                minimumDate: minimumDate,
+                maximumDate: maximumDate,
+                use24hFormat: use24hFormat,
+                onDateTimeChanged: onChanged,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -14,6 +14,7 @@ class FormioNumberComponent extends StatefulWidget {
   const FormioNumberComponent({
     required this.contextData,
     this.focusNode,
+    this.suppressChrome = false,
     super.key,
   });
 
@@ -22,6 +23,9 @@ class FormioNumberComponent extends StatefulWidget {
 
   /// Optional external focus node managed by `FormioController`.
   final FocusNode? focusNode;
+
+  /// Whether to render only the bare input field without [FormioFieldChrome].
+  final bool suppressChrome;
 
   @override
   State<FormioNumberComponent> createState() => _FormioNumberComponentState();
@@ -112,8 +116,10 @@ class _FormioNumberComponentState extends State<FormioNumberComponent> {
   Widget build(BuildContext context) {
     final ctx = widget.contextData;
     final comp = ctx.component;
+    final isReadOnly = ctx.isReadOnly;
     final preset = _currencyPreset;
     final allowDecimals = (preset?.decimalDigits ?? comp.decimalLimit ?? 2) > 0;
+    final ambientDirection = Directionality.of(context);
 
     final effectivePrefix = comp.prefix.isNotEmpty
         ? comp.prefix
@@ -122,70 +128,88 @@ class _FormioNumberComponentState extends State<FormioNumberComponent> {
         ? comp.suffix
         : (preset != null && preset.symbolAsSuffix ? preset.symbol : '');
 
+    final forceLtrBox =
+        _hasLatinAffix(effectivePrefix) || _hasLatinAffix(effectiveSuffix);
+
+    final inputWidget = Directionality(
+      textDirection: forceLtrBox ? TextDirection.ltr : ambientDirection,
+      child: TextField(
+        controller: _textController,
+        focusNode: _effectiveFocusNode,
+        readOnly: isReadOnly,
+        canRequestFocus: !isReadOnly,
+        enableInteractiveSelection: !isReadOnly,
+        showCursor: !isReadOnly,
+        style: ctx.theme.effectiveInputTextStyle(
+          context,
+          isReadOnly: isReadOnly,
+        ),
+        textDirection: TextDirection.ltr,
+        textAlign: forceLtrBox
+            ? TextAlign.start
+            : (ambientDirection == TextDirection.rtl
+                  ? TextAlign.right
+                  : TextAlign.left),
+        keyboardType: TextInputType.numberWithOptions(
+          decimal: allowDecimals,
+          signed: true,
+        ),
+        textInputAction: TextInputAction.next,
+        onTapOutside: (_) => _effectiveFocusNode.unfocus(),
+        inputFormatters: <TextInputFormatter>[
+          const WesternDigitsInputFormatter(),
+          FilteringTextInputFormatter.allow(
+            RegExp(allowDecimals ? r'[-0-9.]' : r'[-0-9]'),
+          ),
+        ],
+        decoration: ctx.theme.buildInputDecoration(
+          context,
+          hintText: comp.placeholder.isNotEmpty ? comp.placeholder : '0',
+          prefixText: effectivePrefix,
+          suffixText: effectiveSuffix,
+          hasError: ctx.fieldState.errorText != null,
+          enabled: !isReadOnly,
+        ),
+        onChanged: (rawText) {
+          final trimmed = rawText.trim();
+          if (trimmed.isEmpty || trimmed == '-') {
+            ctx.onChanged(null);
+            return;
+          }
+          final parsed = FormioDecimal.tryParse(trimmed);
+          if (parsed == null) {
+            ctx.onChanged(trimmed);
+            return;
+          }
+          if (preset != null) {
+            final quantized = parsed.round(
+              decimalDigits: preset.decimalDigits,
+              roundingMode: preset.roundingMode,
+            );
+            ctx.onChanged(
+              quantized.format(
+                decimalDigits: preset.decimalDigits,
+                roundingMode: preset.roundingMode,
+              ),
+            );
+          } else if (parsed.scale == 0) {
+            ctx.onChanged(parsed.toJsonValue());
+          } else {
+            ctx.onChanged(parsed.format());
+          }
+        },
+      ),
+    );
+
+    if (widget.suppressChrome) {
+      return inputWidget;
+    }
+
     return FormioFieldChrome(
       component: comp,
       errorText: ctx.fieldState.errorText,
-      child: Directionality(
-        textDirection:
-            _hasLatinAffix(effectivePrefix) || _hasLatinAffix(effectiveSuffix)
-            ? TextDirection.ltr
-            : Directionality.of(context),
-        child: TextField(
-          controller: _textController,
-          focusNode: _effectiveFocusNode,
-          enabled: !ctx.isReadOnly,
-          readOnly: ctx.isReadOnly,
-          textDirection: TextDirection.ltr,
-          keyboardType: TextInputType.numberWithOptions(
-            decimal: allowDecimals,
-            signed: true,
-          ),
-          textInputAction: TextInputAction.next,
-          onTapOutside: (_) => _effectiveFocusNode.unfocus(),
-          inputFormatters: <TextInputFormatter>[
-            const WesternDigitsInputFormatter(),
-            FilteringTextInputFormatter.allow(
-              RegExp(allowDecimals ? r'[-0-9.]' : r'[-0-9]'),
-            ),
-          ],
-          decoration: ctx.theme.buildInputDecoration(
-            context,
-            hintText: comp.placeholder.isNotEmpty ? comp.placeholder : '0',
-            prefixText: effectivePrefix,
-            suffixText: effectiveSuffix,
-            hasError: ctx.fieldState.errorText != null,
-            enabled: !ctx.isReadOnly,
-          ),
-          onChanged: (rawText) {
-            final trimmed = rawText.trim();
-            if (trimmed.isEmpty || trimmed == '-') {
-              ctx.onChanged(null);
-              return;
-            }
-            final parsed = FormioDecimal.tryParse(trimmed);
-            if (parsed == null) {
-              ctx.onChanged(trimmed);
-              return;
-            }
-            if (preset != null) {
-              final quantized = parsed.round(
-                decimalDigits: preset.decimalDigits,
-                roundingMode: preset.roundingMode,
-              );
-              ctx.onChanged(
-                quantized.format(
-                  decimalDigits: preset.decimalDigits,
-                  roundingMode: preset.roundingMode,
-                ),
-              );
-            } else if (parsed.scale == 0) {
-              ctx.onChanged(parsed.toJsonValue());
-            } else {
-              ctx.onChanged(parsed.format());
-            }
-          },
-        ),
-      ),
+      isRequiredOverride: ctx.fieldState.isRequired,
+      child: inputWidget,
     );
   }
 

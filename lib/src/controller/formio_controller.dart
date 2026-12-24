@@ -394,6 +394,9 @@ class FormioController extends ChangeNotifier {
           value: slotState.value,
           data: needsData ? submissionSnapshot! : const <String, Object?>{},
           localizations: _activeLocalizations,
+          isDisabledOverride: slotState.isDisabled,
+          isHiddenOverride: !slotState.isVisible,
+          isRequiredOverride: slotState.isRequired,
         );
         slot.notifier.value = slotState.copyWith(
           errorText: err,
@@ -680,7 +683,8 @@ class FormioController extends ChangeNotifier {
         final isSlotVisible =
             slot?.notifier.value.isVisible ??
             (_fieldNotifiers[node.key]?.value.isVisible ?? true);
-        final nodeVisible = parentVisible && !node.hidden && isSlotVisible;
+        final nodeVisible =
+            parentVisible && !node.isPermanentlyHidden && isSlotVisible;
 
         if (!nodeVisible) {
           if (slot != null && slot.notifier.value.errorText != null) {
@@ -703,11 +707,15 @@ class FormioController extends ChangeNotifier {
               );
           final currentValue = targetNotifier.value.value;
 
+          final slotState = targetNotifier.value;
           var err = _safeValidate(
             component: node,
             value: currentValue,
             data: data,
             localizations: localizations,
+            isDisabledOverride: slotState.isDisabled,
+            isHiddenOverride: !nodeVisible,
+            isRequiredOverride: slotState.isRequired,
           );
           if (err == null && node.isRepeatingGrid) {
             err = _validateRepeatingGridRows(
@@ -848,7 +856,10 @@ class FormioController extends ChangeNotifier {
         );
       } else {
         final defaultBearer = firstNodeWithDefaultByKey[key] ?? primaryNode;
-        initialValuesByKey[key] = _defaultValueFor(defaultBearer);
+        initialValuesByKey[key] = _defaultValueFor(
+          defaultBearer,
+          seedSnapshot: seedData,
+        );
       }
       _componentsByKey[key] = primaryNode;
     }
@@ -870,12 +881,16 @@ class FormioController extends ChangeNotifier {
         final prevSlot = previousSlotsByStructuralId.remove(structuralId);
 
         final hasCondition = node.conditional.hasCondition;
+        final hasLogic = node.logicRules.isNotEmpty;
         final isReactive =
-            hasCondition || node.calculateValue != null || cascadeVisibility;
+            hasCondition ||
+            hasLogic ||
+            node.calculateValue != null ||
+            cascadeVisibility;
         final isSharedKey = (keyCounts[node.key] ?? 0) > 1;
         final initialValue = node.key.isNotEmpty
             ? initialValuesByKey[node.key]
-            : _defaultValueFor(node);
+            : _defaultValueFor(node, seedSnapshot: seedData);
 
         final existingKeyNotifier = node.key.isNotEmpty
             ? _fieldNotifiers[node.key]
@@ -886,7 +901,7 @@ class FormioController extends ChangeNotifier {
 
         final freshState = FormioFieldState(
           value: initialValue,
-          isVisible: !node.hidden,
+          isVisible: !node.hidden && node.type != 'hidden',
           isDisabled: readOnly || node.disabled,
           remoteOptions: preservedRemoteOptions,
         );
@@ -954,7 +969,8 @@ class FormioController extends ChangeNotifier {
         }
 
         if (!node.isRepeatingGrid) {
-          final childCascade = cascadeVisibility || hasCondition || node.hidden;
+          final childCascade =
+              cascadeVisibility || hasCondition || hasLogic || node.hidden;
           if (node.components.isNotEmpty) {
             indexNodes(
               node.components,
@@ -1103,6 +1119,7 @@ class FormioController extends ChangeNotifier {
     var anyTouched = false;
     var anyDirty = false;
     var anyLoadingOptions = false;
+    bool? resolvedRequired;
     String? firstVisibleError;
     List<FormioSelectOption>? resolvedRemoteOptions;
 
@@ -1118,6 +1135,7 @@ class FormioController extends ChangeNotifier {
         if (!st.isDisabled) {
           allVisibleDisabled = false;
         }
+        resolvedRequired ??= st.isRequired;
         firstVisibleError ??= st.errorText;
         if (st.isLoadingOptions) anyLoadingOptions = true;
         resolvedRemoteOptions ??= st.remoteOptions;
@@ -1126,6 +1144,7 @@ class FormioController extends ChangeNotifier {
     if (!anyVisible) {
       for (final slot in relevant) {
         final st = slot.notifier.value;
+        resolvedRequired ??= st.isRequired;
         if (st.isLoadingOptions) anyLoadingOptions = true;
         resolvedRemoteOptions ??= st.remoteOptions;
       }
@@ -1136,6 +1155,7 @@ class FormioController extends ChangeNotifier {
       errorText: firstVisibleError,
       isVisible: anyVisible,
       isDisabled: anyVisible ? allVisibleDisabled : allSlotsDisabled,
+      isRequired: resolvedRequired,
       isTouched: anyTouched,
       isDirty: anyDirty,
       isLoadingOptions: anyLoadingOptions,
@@ -1168,9 +1188,21 @@ class FormioController extends ChangeNotifier {
     return raw;
   }
 
-  Object? _defaultValueFor(FormioComponentSchema node) {
+  Object? _defaultValueFor(
+    FormioComponentSchema node, {
+    Map<String, Object?> seedSnapshot = const <String, Object?>{},
+  }) {
     if (node.defaultValue != null) {
       return node.defaultValue;
+    }
+    if (node.customDefaultValue != null) {
+      final customComputed = _safeCalculation(
+        node.customDefaultValue!,
+        seedSnapshot,
+      );
+      if (customComputed != null) {
+        return _quantizeCalculatedValue(node, customComputed);
+      }
     }
     return switch (node.type) {
       'checkbox' || 'switch' => false,
@@ -1181,7 +1213,8 @@ class FormioController extends ChangeNotifier {
       'datagrid' => <Map<String, Object?>>[
         <String, Object?>{
           for (final child in node.components)
-            if (child.input) child.key: _defaultValueFor(child),
+            if (child.input)
+              child.key: _defaultValueFor(child, seedSnapshot: seedSnapshot),
         },
       ],
       'editgrid' => <Map<String, Object?>>[],
@@ -1206,12 +1239,104 @@ class FormioController extends ChangeNotifier {
         final current = slot.notifier.value;
         final parentVisible =
             slot.parent == null || slot.parent!.notifier.value.isVisible;
-        final nextVisible =
-            parentVisible &&
-            !node.hidden &&
-            _safeVisibility(node.conditional, snapshot);
+
+        var effectiveHidden = node.hidden;
+        var effectiveDisabled = readOnly || node.disabled;
+        var effectiveRequired = current.isRequired;
         var nextValue = current.value;
         var valueComputed = false;
+
+        if (node.logicRules.isNotEmpty) {
+          for (final rule in node.logicRules) {
+            final triggerRaw = rule['trigger'];
+            if (triggerRaw is! Map<Object?, Object?>) continue;
+            final triggerType = (triggerRaw['type']?.toString() ?? '')
+                .trim()
+                .toLowerCase();
+            final actionsRaw = rule['actions'];
+            final actions = actionsRaw is List<Object?>
+                ? actionsRaw
+                : const <Object?>[];
+
+            var triggered = false;
+            if (triggerType == 'javascript') {
+              final js = triggerRaw['javascript']?.toString() ?? '';
+              if (js.trim().isNotEmpty) {
+                final res = _safeLogicTriggerJs(js, snapshot);
+                triggered = JsonLogicEvaluator.isTruthy(res);
+              }
+            } else if (triggerType == 'simple') {
+              final simple = triggerRaw['simple'];
+              if (simple is Map<Object?, Object?>) {
+                final cond = FormioConditionalRule(
+                  show: simple['show'] != false,
+                  whenField: simple['when']?.toString(),
+                  equalsValue: simple['eq']?.toString(),
+                );
+                triggered = _safeVisibility(cond, snapshot);
+              }
+            } else if (triggerType == 'json') {
+              final Object? jsonRule = triggerRaw['json'];
+              if (jsonRule != null) {
+                calcData ??= _numericTypedData(snapshot);
+                final jsonRes = _safeLogicJson(jsonRule, calcData);
+                triggered = JsonLogicEvaluator.isTruthy(jsonRes);
+                if (actions.isEmpty &&
+                    node.calculateValue == null &&
+                    jsonRes != null &&
+                    jsonRes is! bool) {
+                  nextValue = _quantizeCalculatedValue(node, jsonRes);
+                  valueComputed = true;
+                }
+              }
+            }
+
+            if (triggered) {
+              for (final act in actions) {
+                if (act is! Map) continue;
+                final actType = (act['type']?.toString() ?? '')
+                    .trim()
+                    .toLowerCase();
+                if (actType == 'property') {
+                  final propSpec = act['property'];
+                  final propName =
+                      (propSpec is Map
+                          ? propSpec['value']?.toString()
+                          : propSpec?.toString()) ??
+                      '';
+                  final stateRaw = act['state'];
+                  final boolState =
+                      stateRaw == true ||
+                      stateRaw?.toString().trim().toLowerCase() == 'true';
+                  if (propName == 'hidden') {
+                    effectiveHidden = boolState;
+                  } else if (propName == 'disabled') {
+                    effectiveDisabled = readOnly || boolState;
+                  } else if (propName == 'validate.required' ||
+                      propName == 'required') {
+                    effectiveRequired = boolState;
+                  }
+                } else if (actType == 'value') {
+                  final valScript = act['value']?.toString() ?? '';
+                  if (valScript.trim().isNotEmpty) {
+                    calcData ??= _numericTypedData(snapshot);
+                    final computedAct = _safeCalculation(valScript, calcData);
+                    if (computedAct != null) {
+                      nextValue = _quantizeCalculatedValue(node, computedAct);
+                      valueComputed = true;
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        final nextVisible =
+            parentVisible &&
+            node.type != 'hidden' &&
+            !effectiveHidden &&
+            _safeVisibility(node.conditional, snapshot);
 
         if (nextVisible && node.calculateValue != null) {
           calcData ??= _numericTypedData(snapshot);
@@ -1224,6 +1349,8 @@ class FormioController extends ChangeNotifier {
 
         final updated = current.copyWith(
           isVisible: nextVisible,
+          isDisabled: effectiveDisabled,
+          isRequired: effectiveRequired,
           value: nextValue,
           setValueNull: nextValue == null && current.value != null,
           clearError: !nextVisible && current.errorText != null,
@@ -1278,11 +1405,40 @@ class FormioController extends ChangeNotifier {
     }
   }
 
+  Object? _safeLogicTriggerJs(String script, Map<String, Object?> data) {
+    try {
+      return validator.expressionEvaluator.evaluateAssignment(
+        script,
+        <String, Object?>{'data': data, 'row': data},
+        targetVariable: 'result',
+      );
+    } on Object catch (error) {
+      _debugReport('logic.javascript', error);
+      return false;
+    }
+  }
+
+  Object? _safeLogicJson(Object jsonRule, Map<String, Object?> data) {
+    try {
+      return validator.jsonLogic.evaluate(jsonRule, <String, Object?>{
+        'data': data,
+        'row': data,
+        ...data,
+      });
+    } on Object catch (error) {
+      _debugReport('logic.json', error);
+      return null;
+    }
+  }
+
   String? _safeValidate({
     required FormioComponentSchema component,
     required Object? value,
     required Map<String, Object?> data,
     required FormioLocalizations localizations,
+    bool? isDisabledOverride,
+    bool? isHiddenOverride,
+    bool? isRequiredOverride,
   }) {
     try {
       return validator.validate(
@@ -1290,6 +1446,9 @@ class FormioController extends ChangeNotifier {
         value: value,
         data: data,
         localizations: localizations,
+        isDisabledOverride: isDisabledOverride,
+        isHiddenOverride: isHiddenOverride,
+        isRequiredOverride: isRequiredOverride,
       );
     } on Object catch (error) {
       _debugReport('validate', error);
@@ -1439,15 +1598,25 @@ class FormioController extends ChangeNotifier {
           payload,
           representative.selectValuesPath!,
         );
-      } else if (payload is Map && payload['value'] is List) {
-        rawArray = payload['value'];
-      } else if (payload is Map && payload['data'] is List) {
-        rawArray = payload['data'];
+      }
+      if (rawArray is! List && payload is Map) {
+        for (final candidateKey in const <String>[
+          'value',
+          'data',
+          'Data',
+          'items',
+          'Items',
+        ]) {
+          if (payload[candidateKey] is List) {
+            rawArray = payload[candidateKey];
+            break;
+          }
+        }
       }
 
       final options = <FormioSelectOption>[];
-      if (rawArray is List) {
-        for (final item in rawArray) {
+      if (rawArray is List<Object?>) {
+        for (final Object? item in rawArray) {
           if (item is Map) {
             final map = item.map(
               (k, v) => MapEntry<String, Object?>(k.toString(), v),
@@ -1472,6 +1641,19 @@ class FormioController extends ChangeNotifier {
                       raw: map,
                     )
                   : parsed,
+            );
+          } else if (item != null) {
+            final label = representative.itemTemplate != null
+                ? FormioExpressionEvaluator.interpolateTemplate(
+                    representative.itemTemplate!,
+                    <String, Object?>{'item': item},
+                  )
+                : item.toString();
+            options.add(
+              FormioSelectOption(
+                value: item,
+                label: label.isNotEmpty ? label : item.toString(),
+              ),
             );
           }
         }

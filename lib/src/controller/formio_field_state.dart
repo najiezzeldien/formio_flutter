@@ -12,6 +12,7 @@ class FormioFieldState {
     this.errorText,
     this.isVisible = true,
     this.isDisabled = false,
+    this.isRequired,
     this.isTouched = false,
     this.isDirty = false,
     this.isLoadingOptions = false,
@@ -29,6 +30,9 @@ class FormioFieldState {
 
   /// Whether user editing is disabled on this component.
   final bool isDisabled;
+
+  /// Optional dynamic override for `validate.required` driven by Form.io `logic`.
+  final bool? isRequired;
 
   /// Whether the user has interacted with or blurred this component.
   final bool isTouched;
@@ -53,6 +57,7 @@ class FormioFieldState {
     bool clearError = false,
     bool? isVisible,
     bool? isDisabled,
+    bool? isRequired,
     bool? isTouched,
     bool? isDirty,
     bool? isLoadingOptions,
@@ -63,6 +68,7 @@ class FormioFieldState {
       errorText: clearError ? null : (errorText ?? this.errorText),
       isVisible: isVisible ?? this.isVisible,
       isDisabled: isDisabled ?? this.isDisabled,
+      isRequired: isRequired ?? this.isRequired,
       isTouched: isTouched ?? this.isTouched,
       isDirty: isDirty ?? this.isDirty,
       isLoadingOptions: isLoadingOptions ?? this.isLoadingOptions,
@@ -78,6 +84,7 @@ class FormioFieldState {
           other.errorText == errorText &&
           other.isVisible == isVisible &&
           other.isDisabled == isDisabled &&
+          other.isRequired == isRequired &&
           other.isTouched == isTouched &&
           other.isDirty == isDirty &&
           other.isLoadingOptions == isLoadingOptions &&
@@ -89,6 +96,7 @@ class FormioFieldState {
     errorText,
     isVisible,
     isDisabled,
+    isRequired,
     isTouched,
     isDirty,
     isLoadingOptions,

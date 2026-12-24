@@ -15,6 +15,7 @@ class FormioTextComponent extends StatefulWidget {
   const FormioTextComponent({
     required this.contextData,
     this.focusNode,
+    this.suppressChrome = false,
     super.key,
   });
 
@@ -23,6 +24,11 @@ class FormioTextComponent extends StatefulWidget {
 
   /// Optional external focus node managed by `FormioController`.
   final FocusNode? focusNode;
+
+  /// Whether to render only the bare input field without [FormioFieldChrome]
+  /// (used inside compact `datagrid` table cells whose header already displays
+  /// the column title).
+  final bool suppressChrome;
 
   @override
   State<FormioTextComponent> createState() => _FormioTextComponentState();
@@ -80,6 +86,7 @@ class _FormioTextComponentState extends State<FormioTextComponent> {
   Widget build(BuildContext context) {
     final ctx = widget.contextData;
     final comp = ctx.component;
+    final isReadOnly = ctx.isReadOnly;
     final isPassword = comp.type == 'password';
     final isMultiline = comp.type == 'textarea';
     final hasError = ctx.fieldState.errorText != null;
@@ -111,69 +118,81 @@ class _FormioTextComponentState extends State<FormioTextComponent> {
         LengthLimitingTextInputFormatter(comp.validation.maxLength),
     ];
 
+    final inputWidget = Directionality(
+      textDirection:
+          comp.type == 'phoneNumber' ||
+              (isMachineValue &&
+                  (_hasLatinAffix(comp.prefix) || _hasLatinAffix(comp.suffix)))
+          ? TextDirection.ltr
+          : Directionality.of(context),
+      child: TextField(
+        controller: _textController,
+        focusNode: _effectiveFocusNode,
+        readOnly: isReadOnly,
+        canRequestFocus: !isReadOnly,
+        enableInteractiveSelection: !isReadOnly,
+        showCursor: !isReadOnly,
+        style: ctx.theme.effectiveInputTextStyle(
+          context,
+          isReadOnly: isReadOnly,
+        ),
+        textDirection: isMachineValue ? TextDirection.ltr : null,
+        obscureText: isPassword && _obscurePassword,
+        keyboardType: keyboardType,
+        autofillHints: isReadOnly ? null : autofillHints,
+        autocorrect: !isMachineValue,
+        enableSuggestions: !isMachineValue,
+        onTapOutside: (_) => _effectiveFocusNode.unfocus(),
+        textInputAction: isMultiline
+            ? TextInputAction.newline
+            : TextInputAction.next,
+        minLines: isMultiline ? comp.rowsCount : 1,
+        maxLines: isMultiline ? comp.rowsCount + 3 : 1,
+        inputFormatters: formatters,
+        decoration: ctx.theme.buildInputDecoration(
+          context,
+          hintText: comp.placeholder,
+          prefixText: comp.prefix,
+          suffixText: comp.suffix,
+          hasError: hasError,
+          enabled: !isReadOnly,
+          suffixIcon: isPassword
+              ? IconButton(
+                  onPressed: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
+                  ),
+                )
+              : null,
+        ),
+        onChanged: (text) {
+          if (comp.type == 'tags' && comp.multiple) {
+            final items = text
+                .split(',')
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toList(growable: false);
+            ctx.onChanged(items);
+          } else {
+            ctx.onChanged(text);
+          }
+        },
+      ),
+    );
+
+    if (widget.suppressChrome) {
+      return inputWidget;
+    }
+
     return FormioFieldChrome(
       component: comp,
       errorText: ctx.fieldState.errorText,
-      child: Directionality(
-        textDirection:
-            comp.type == 'phoneNumber' ||
-                (isMachineValue &&
-                    (_hasLatinAffix(comp.prefix) ||
-                        _hasLatinAffix(comp.suffix)))
-            ? TextDirection.ltr
-            : Directionality.of(context),
-        child: TextField(
-          controller: _textController,
-          focusNode: _effectiveFocusNode,
-          enabled: !ctx.isReadOnly,
-          readOnly: ctx.isReadOnly,
-          textDirection: isMachineValue ? TextDirection.ltr : null,
-          obscureText: isPassword && _obscurePassword,
-          keyboardType: keyboardType,
-          autofillHints: ctx.isReadOnly ? null : autofillHints,
-          autocorrect: !isMachineValue,
-          enableSuggestions: !isMachineValue,
-          onTapOutside: (_) => _effectiveFocusNode.unfocus(),
-          textInputAction: isMultiline
-              ? TextInputAction.newline
-              : TextInputAction.next,
-          minLines: isMultiline ? comp.rowsCount : 1,
-          maxLines: isMultiline ? comp.rowsCount + 3 : 1,
-          inputFormatters: formatters,
-          decoration: ctx.theme.buildInputDecoration(
-            context,
-            hintText: comp.placeholder,
-            prefixText: comp.prefix,
-            suffixText: comp.suffix,
-            hasError: hasError,
-            enabled: !ctx.isReadOnly,
-            suffixIcon: isPassword
-                ? IconButton(
-                    onPressed: () =>
-                        setState(() => _obscurePassword = !_obscurePassword),
-                    icon: Icon(
-                      _obscurePassword
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      size: 20,
-                    ),
-                  )
-                : null,
-          ),
-          onChanged: (text) {
-            if (comp.type == 'tags' && comp.multiple) {
-              final items = text
-                  .split(',')
-                  .map((e) => e.trim())
-                  .where((e) => e.isNotEmpty)
-                  .toList(growable: false);
-              ctx.onChanged(items);
-            } else {
-              ctx.onChanged(text);
-            }
-          },
-        ),
-      ),
+      isRequiredOverride: ctx.fieldState.isRequired,
+      child: inputWidget,
     );
   }
 

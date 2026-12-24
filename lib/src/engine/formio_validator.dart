@@ -53,18 +53,24 @@ class FormioValidator {
     required Object? value,
     required Map<String, Object?> data,
     required FormioLocalizations localizations,
+    bool? isDisabledOverride,
+    bool? isHiddenOverride,
+    bool? isRequiredOverride,
   }) {
-    if (!component.input || component.disabled || component.hidden) {
+    final effectivelyDisabled = isDisabledOverride ?? component.disabled;
+    final effectivelyHidden = isHiddenOverride ?? component.hidden;
+    if (!component.input || effectivelyDisabled || effectivelyHidden) {
       return null;
     }
 
     final rules = component.validation;
+    final effectivelyRequired = isRequiredOverride ?? rules.required;
     final fieldLabel = component.label.trim().isNotEmpty
         ? component.label.trim()
         : component.key;
     final empty = isValueEmpty(component, value);
 
-    if (rules.required && empty) {
+    if (effectivelyRequired && empty) {
       return rules.customMessage ??
           localizations.formatFieldError(
             localizations.requiredErrorTemplate,

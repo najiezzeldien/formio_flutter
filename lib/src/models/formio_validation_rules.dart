@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/formio_decimal.dart';
@@ -35,7 +37,7 @@ class FormioValidationRules {
       max: FormioDecimal.tryParse(json['max']),
       pattern: _nonEmptyString(json['pattern']),
       customMessage: _nonEmptyString(json['customMessage']),
-      jsonLogic: json['json'],
+      jsonLogic: _nonEmptyJsonLogic(json['json']),
       customExpression: _nonEmptyString(json['custom']),
     );
   }
@@ -88,6 +90,27 @@ class FormioValidationRules {
   static String? _nonEmptyString(Object? raw) {
     if (raw is String && raw.trim().isNotEmpty) {
       return raw.trim();
+    }
+    return null;
+  }
+
+  static Object? _nonEmptyJsonLogic(Object? raw) {
+    if (raw == null) return null;
+    if (raw is Map) {
+      return raw.isEmpty ? null : raw;
+    }
+    if (raw is String) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) return null;
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is Map && decoded.isNotEmpty) {
+          return decoded;
+        }
+      } on FormatException {
+        return null;
+      }
+      return null;
     }
     return null;
   }

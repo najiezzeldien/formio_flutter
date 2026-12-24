@@ -460,6 +460,216 @@ void main() {
         expect(find.text('2017/12/30'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'ignores empty validate.json="", executes Form.io logic to unhide return date, compares JS Dates, and opens inline anchored dropdown',
+      (tester) async {
+        final leaveSchema = FormioSchema.fromJson(const <String, Object?>{
+          'components': <Map<String, Object?>>[
+            <String, Object?>{
+              'type': 'panel',
+              'key': 'empdata',
+              'title': 'بيانات الموظف',
+              'label': 'Panel',
+              'components': <Map<String, Object?>>[
+                <String, Object?>{
+                  'type': 'select',
+                  'key': 'vactiontype',
+                  'label': 'نوع الإجازة',
+                  'data': <String, Object?>{
+                    'values': <Map<String, Object?>>[
+                      <String, Object?>{'label': 'سنوية', 'value': '1'},
+                      <String, Object?>{'label': 'مرضية', 'value': '6'},
+                      <String, Object?>{'label': 'حج', 'value': '18'},
+                      <String, Object?>{'label': 'زواج', 'value': '5'},
+                      <String, Object?>{'label': 'وفاة', 'value': '9'},
+                    ],
+                  },
+                  'validate': <String, Object?>{
+                    'required': false,
+                    'json': '',
+                    'custom': '',
+                  },
+                },
+                <String, Object?>{
+                  'type': 'datetime',
+                  'key': 'begindatevaction',
+                  'label': 'تاريخ بداية الإجازة',
+                  'format': 'yyyy-MM-dd hh:mm a',
+                  'enableTime': true,
+                },
+                <String, Object?>{
+                  'type': 'datetime',
+                  'key': 'Vationreturn',
+                  'label': 'تاريخ العودة',
+                  'hidden': true,
+                  'format': 'yyyy-MM-dd hh:mm a',
+                  'enableTime': true,
+                  'logic': <Map<String, Object?>>[
+                    <String, Object?>{
+                      'name': 'showReturnDate',
+                      'trigger': <String, Object?>{
+                        'type': 'javascript',
+                        'javascript': 'return !!data.begindatevaction;',
+                      },
+                      'actions': <Map<String, Object?>>[
+                        <String, Object?>{
+                          'type': 'property',
+                          'property': <String, Object?>{
+                            'value': 'hidden',
+                            'type': 'boolean',
+                          },
+                          'state': false,
+                        },
+                      ],
+                    },
+                    <String, Object?>{
+                      'name': 'hideReturnDate',
+                      'trigger': <String, Object?>{
+                        'type': 'javascript',
+                        'javascript': 'return !data.begindatevaction;',
+                      },
+                      'actions': <Map<String, Object?>>[
+                        <String, Object?>{
+                          'type': 'property',
+                          'property': <String, Object?>{
+                            'value': 'hidden',
+                            'type': 'boolean',
+                          },
+                          'state': true,
+                        },
+                      ],
+                    },
+                  ],
+                  'validate': <String, Object?>{
+                    'custom': "if (data.begindatevaction && input) { if (new Date(input) < new Date(data.begindatevaction)) { return 'تاريخ العودة لا يمكن أن يكون أقل من تاريخ بداية الإجازة'; } } return true;",
+                  },
+                },
+                <String, Object?>{
+                  'type': 'number',
+                  'key': 'vacationdays',
+                  'label': 'عدد الأيام',
+                  'disabled': true,
+                  'calculateValue': "if (data.begindatevaction && data.Vationreturn) { const start = moment(data.begindatevaction).startOf('day'); const end = moment(data.Vationreturn).startOf('day'); value = end.isBefore(start) ? 0 : end.diff(start, 'days') + 1; } else { value = 0; }",
+                },
+                <String, Object?>{
+                  'type': 'radio',
+                  'key': 'tickets',
+                  'label': 'طلب تذكرة',
+                  'inline': true,
+                  'values': <Map<String, Object?>>[
+                    <String, Object?>{'label': 'By company', 'value': '1'},
+                    <String, Object?>{'label': 'Cash', 'value': '2'},
+                  ],
+                  'validate': <String, Object?>{'json': ''},
+                },
+                <String, Object?>{
+                  'type': 'number',
+                  'key': 'total',
+                  'label': 'إجمالي العهدة',
+                  'logic': <Map<String, Object?>>[
+                    <String, Object?>{
+                      'name': 'sum',
+                      'trigger': <String, Object?>{
+                        'type': 'json',
+                        'json': <String, Object?>{
+                          '_round': <Object?>[
+                            <String, Object?>{
+                              'reduce': <Object?>[
+                                <String, Object?>{'var': 'row.dataGrid'},
+                                <String, Object?>{
+                                  '+': <Object?>[
+                                    <String, Object?>{
+                                      '+': <String, Object?>{
+                                        'var': 'current.value',
+                                      },
+                                    },
+                                    <String, Object?>{'var': 'accumulator'},
+                                  ],
+                                },
+                                0,
+                              ],
+                            },
+                            2,
+                          ],
+                        },
+                      },
+                      'actions': <Object?>[],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+
+        final controller = FormioController(
+          schema: leaveSchema,
+          initialData: const <String, Object?>{
+            'dataGrid': <Map<String, Object?>>[
+              <String, Object?>{'value': '120.555'},
+              <String, Object?>{'value': '79.445'},
+            ],
+          },
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          wrapApp(
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: FormioForm(controller: controller),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Panel uses `title` ('بيانات الموظف') rather than generic `label` ('Panel').
+        expect(find.text('بيانات الموظف'), findsOneWidget);
+        expect(find.text('Panel'), findsNothing);
+
+        // JSONLogic `_round` + `reduce` over `row.dataGrid` computed `200`.
+        expect(controller.getValue('total').toString(), equals('200'));
+
+        // Return date starts hidden via initial `hidden: true`.
+        expect(find.text('تاريخ العودة'), findsNothing);
+
+        // Open inline anchored dropdown, search, and pick 'سنوية' with ZERO false pattern error!
+        await tester.tap(find.text(FormioLocalizations.en.selectPlaceholder));
+        await tester.pumpAndSettle();
+        expect(find.text('سنوية'), findsOneWidget);
+        await tester.tap(find.text('سنوية'));
+        await tester.pumpAndSettle();
+
+        expect(controller.stateOf('vactiontype').value, equals('1'));
+        expect(controller.stateOf('vactiontype').errorText, isNull);
+
+        // Tap inline radio option with ZERO false pattern error.
+        await tester.tap(find.text('By company'));
+        await tester.pumpAndSettle();
+        expect(controller.stateOf('tickets').value, equals('1'));
+        expect(controller.stateOf('tickets').errorText, isNull);
+
+        // Picking start date dynamically triggers Form.io `logic` to unhide `تاريخ العودة`!
+        controller.setValue('begindatevaction', '2026-12-24T08:00:00.000Z');
+        await tester.pumpAndSettle();
+        expect(find.text('تاريخ العودة'), findsOneWidget);
+
+        // Setting return date earlier than start date triggers JS `new Date(input) < new Date(...)` error!
+        controller.setValue('Vationreturn', '2026-12-20T08:00:00.000Z');
+        await tester.pumpAndSettle();
+        expect(
+          controller.stateOf('Vationreturn').errorText,
+          contains('تاريخ العودة لا يمكن أن يكون أقل'),
+        );
+
+        // Valid return date clears error and computes 5 vacation days.
+        controller.setValue('Vationreturn', '2026-12-28T08:00:00.000Z');
+        await tester.pumpAndSettle();
+        expect(controller.stateOf('Vationreturn').errorText, isNull);
+        expect(controller.getValue('vacationdays'), equals(5));
+      },
+    );
   });
 
   group('Input widgets', () {

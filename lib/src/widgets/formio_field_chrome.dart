@@ -11,6 +11,7 @@ class FormioFieldChrome extends StatelessWidget {
     required this.component,
     required this.child,
     this.errorText,
+    this.isRequiredOverride,
     this.suppressLabel = false,
     super.key,
   });
@@ -23,6 +24,9 @@ class FormioFieldChrome extends StatelessWidget {
 
   /// Active localized error message displayed beneath [child].
   final String? errorText;
+
+  /// Optional dynamic override for the required `*` indicator.
+  final bool? isRequiredOverride;
 
   /// Whether to suppress the header label row (used by inline checkboxes/switches).
   final bool suppressLabel;
@@ -54,7 +58,8 @@ class FormioFieldChrome extends StatelessWidget {
                       ),
                 ),
               ),
-              if (component.validation.required) ...<Widget>[
+              if (isRequiredOverride ??
+                  component.validation.required) ...<Widget>[
                 const SizedBox(width: 4),
                 Text(
                   '*',

@@ -73,6 +73,8 @@ class JsonLogicEvaluator {
         data,
         mode: _HigherOrderMode.filter,
       ),
+      'reduce' => _evalReduce(rawArgs, data),
+      '_round' || 'round' => _evalRound(_asArgList(rawArgs, data)),
       'all' => _evalHigherOrder(rawArgs, data, mode: _HigherOrderMode.all),
       'some' => _evalHigherOrder(rawArgs, data, mode: _HigherOrderMode.some),
       'none' => _evalHigherOrder(rawArgs, data, mode: _HigherOrderMode.none),
@@ -400,6 +402,36 @@ class JsonLogicEvaluator {
       _HigherOrderMode.all || _HigherOrderMode.none => true,
       _HigherOrderMode.some => false,
     };
+  }
+
+  Object? _evalReduce(Object? rawArgs, Object? data) {
+    if (rawArgs is! List || rawArgs.length < 2) return null;
+    final collection = evaluate(rawArgs[0], data);
+    final reducerLogic = rawArgs[1];
+    var accumulator = rawArgs.length > 2 ? evaluate(rawArgs[2], data) : 0;
+    if (collection is! List || collection.isEmpty) {
+      return accumulator;
+    }
+    for (final current in collection) {
+      final scope = <String, Object?>{
+        if (data is Map)
+          for (final entry in data.entries) entry.key.toString(): entry.value,
+        'current': current,
+        'accumulator': accumulator,
+      };
+      accumulator = evaluate(reducerLogic, scope);
+    }
+    return accumulator;
+  }
+
+  Object? _evalRound(List<Object?> args) {
+    if (args.isEmpty) return 0;
+    final dec = FormioDecimal.tryParse(args[0]);
+    if (dec == null) return 0;
+    final precision = args.length > 1
+        ? (FormioDecimal.tryParse(args[1])?.toSafeInt() ?? 0).clamp(0, 12)
+        : 0;
+    return _unwrapDecimal(dec.round(decimalDigits: precision));
   }
 
   static Object _unwrapDecimal(FormioDecimal decimal) => decimal.toJsonValue();

@@ -20,10 +20,12 @@ class FormioComponentSchema {
     this.prefix = '',
     this.suffix = '',
     this.defaultValue,
+    this.customDefaultValue,
     this.disabled = false,
     this.hidden = false,
     this.clearOnHide = true,
     this.multiple = false,
+    this.inline = false,
     this.input = true,
     this.tableView = true,
     this.decimalLimit,
@@ -34,6 +36,7 @@ class FormioComponentSchema {
     this.htmlContent = '',
     this.enableDate = true,
     this.enableTime = false,
+    this.dateFormat,
     this.dataSrc = 'values',
     this.dataUrl,
     this.valueProperty = 'value',
@@ -45,6 +48,7 @@ class FormioComponentSchema {
     this.validation = FormioValidationRules.empty,
     this.conditional = const FormioConditionalRule(),
     this.calculateValue,
+    this.logicRules = const <Map<String, Object?>>[],
     this.components = const <FormioComponentSchema>[],
     this.columns = const <FormioColumnDefinition>[],
     this.tableRows = const <List<List<FormioComponentSchema>>>[],
@@ -58,6 +62,7 @@ class FormioComponentSchema {
     final validateMap = _asStringKeyedMap(json['validate']);
     final conditionalMap = _asStringKeyedMap(json['conditional']);
     final dataMap = _asStringKeyedMap(json['data']);
+    final widgetMap = _asStringKeyedMap(json['widget']);
 
     final valueProp = _nonEmpty(json['valueProperty']) ?? 'value';
     final templateStr = _nonEmpty(json['template']);
@@ -86,35 +91,42 @@ class FormioComponentSchema {
     final parsedColumns = _parseColumns(json['columns']);
     final parsedTableRows = _parseTableRows(json['rows']);
 
-    final timePickerMap = _asStringKeyedMap(json['timePicker']);
     final datePickerMap = _asStringKeyedMap(json['datePicker']);
+    final dateFormat =
+        _nonEmpty(json['format']) ?? _nonEmpty(widgetMap?['format']);
+    final formatImpliesTime =
+        dateFormat != null && RegExp(r'[hHk]').hasMatch(dateFormat);
     final enableTime =
-        json['enableTime'] == true ||
         type == 'time' ||
-        (timePickerMap != null &&
-            timePickerMap.isNotEmpty &&
+        json['enableTime'] == true ||
+        widgetMap?['enableTime'] == true ||
+        (type == 'datetime' &&
             json['enableTime'] != false &&
-            type == 'datetime');
+            widgetMap?['enableTime'] != false &&
+            formatImpliesTime);
     final enableDate =
         type != 'time' &&
         json['enableDate'] != false &&
+        widgetMap?['enableDate'] != false &&
         datePickerMap?['disable'] != true;
 
     return FormioComponentSchema(
       key: key,
       type: type,
-      label: (json['label'] ?? json['title'] ?? '').toString(),
+      label: _resolveDisplayLabel(type, json),
       hideLabel: json['hideLabel'] == true,
       placeholder: (json['placeholder'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
       tooltip: (json['tooltip'] ?? '').toString(),
       prefix: (json['prefix'] ?? '').toString(),
       suffix: (json['suffix'] ?? '').toString(),
-      defaultValue: json['defaultValue'],
+      defaultValue: _normalizeDefaultValue(type, json['defaultValue']),
+      customDefaultValue: _nonEmpty(json['customDefaultValue']),
       disabled: json['disabled'] == true,
       hidden: json['hidden'] == true,
       clearOnHide: json['clearOnHide'] != false,
       multiple: json['multiple'] == true,
+      inline: json['inline'] == true,
       input: json['input'] != false && !_isLayoutOnlyType(type),
       tableView: json['tableView'] != false,
       decimalLimit: _asInt(json['decimalLimit']),
@@ -125,6 +137,7 @@ class FormioComponentSchema {
       htmlContent: (json['html'] ?? json['content'] ?? '').toString(),
       enableDate: enableDate,
       enableTime: enableTime,
+      dateFormat: dateFormat,
       dataSrc: dataSrc,
       dataUrl: _nonEmpty(dataMap?['url']) ?? _nonEmpty(json['url']),
       valueProperty: valueProp,
@@ -138,7 +151,8 @@ class FormioComponentSchema {
         conditionalMap,
         customConditionalJson: json['customConditional'],
       ),
-      calculateValue: json['calculateValue'],
+      calculateValue: _normalizeCalculateValue(json['calculateValue']),
+      logicRules: _parseLogicRules(json['logic']),
       components: nestedComponents,
       columns: parsedColumns,
       tableRows: parsedTableRows,
@@ -176,10 +190,14 @@ class FormioComponentSchema {
   /// Initial value applied when submission data omits [key].
   final Object? defaultValue;
 
+  /// Optional Form.io JavaScript expression computing the initial default value
+  /// (for example `value = new Date()`).
+  final String? customDefaultValue;
+
   /// Whether user editing of this component is disabled.
   final bool disabled;
 
-  /// Whether this component is permanently hidden from the layout.
+  /// Whether this component starts hidden before evaluating [logicRules].
   final bool hidden;
 
   /// Whether hiding this field via [conditional] clears its value from output.
@@ -187,6 +205,9 @@ class FormioComponentSchema {
 
   /// Whether this component stores a `List` of values.
   final bool multiple;
+
+  /// Whether choice options (such as `radio` items) lay out horizontally inline.
+  final bool inline;
 
   /// Whether this component participates in submission data binding.
   final bool input;
@@ -217,6 +238,9 @@ class FormioComponentSchema {
 
   /// Whether `datetime` or `time` opens a clock time picker.
   final bool enableTime;
+
+  /// Optional Form.io date/time format pattern (such as `yyyy-MM-dd hh:mm a`).
+  final String? dateFormat;
 
   /// Option source for `select` (`values`, `json`, `url`).
   final String dataSrc;
@@ -251,6 +275,10 @@ class FormioComponentSchema {
   /// Optional JSONLogic map or Form.io expression string computing this field's value.
   final Object? calculateValue;
 
+  /// Form.io `logic` trigger/action rules dynamically toggling `hidden`,
+  /// `disabled`, `validate.required`, or calculated values.
+  final List<Map<String, Object?>> logicRules;
+
   /// Nested child components (for `panel`, `fieldset`, `well`, `datagrid`, `tabs`).
   final List<FormioComponentSchema> components;
 
@@ -268,6 +296,12 @@ class FormioComponentSchema {
 
   /// Whether this component creates a nested array scope (`datagrid`, `editgrid`).
   bool get isRepeatingGrid => type == 'datagrid' || type == 'editgrid';
+
+  /// Whether this component is permanently non-visual (has `type == 'hidden'`,
+  /// or starts with `hidden == true` and has no dynamic [logicRules] capable of
+  /// revealing it).
+  bool get isPermanentlyHidden =>
+      type == 'hidden' || (hidden && logicRules.isEmpty);
 
   /// Returns a localized copy of this component schema by translating labels,
   /// placeholders, descriptions, tooltips, and option labels via [dictionary].
@@ -287,10 +321,12 @@ class FormioComponentSchema {
       prefix: tr(prefix),
       suffix: tr(suffix),
       defaultValue: defaultValue,
+      customDefaultValue: customDefaultValue,
       disabled: disabled,
       hidden: hidden,
       clearOnHide: clearOnHide,
       multiple: multiple,
+      inline: inline,
       input: input,
       tableView: tableView,
       decimalLimit: decimalLimit,
@@ -301,6 +337,7 @@ class FormioComponentSchema {
       htmlContent: tr(htmlContent),
       enableDate: enableDate,
       enableTime: enableTime,
+      dateFormat: dateFormat,
       dataSrc: dataSrc,
       dataUrl: dataUrl,
       valueProperty: valueProperty,
@@ -344,6 +381,7 @@ class FormioComponentSchema {
           : validation,
       conditional: conditional,
       calculateValue: calculateValue,
+      logicRules: logicRules,
       components: components
           .map((c) => c.localize(dictionary))
           .toList(growable: false),
@@ -384,6 +422,78 @@ class FormioComponentSchema {
       }
     }
     return List<FormioComponentSchema>.unmodifiable(results);
+  }
+
+  static String _resolveDisplayLabel(String type, Map<String, Object?> json) {
+    if (type == 'panel') {
+      if (json.containsKey('title')) {
+        return (json['title'] ?? '').toString();
+      }
+      final rawLabel = (json['label'] ?? '').toString();
+      return rawLabel.trim() == 'Panel' ? '' : rawLabel;
+    }
+    if (type == 'fieldset') {
+      final legend = _nonEmpty(json['legend']);
+      if (legend != null) return legend;
+      final rawLabel = (json['label'] ?? '').toString();
+      if (rawLabel.trim().isNotEmpty && rawLabel.trim() != 'Field Set') {
+        return rawLabel;
+      }
+      return (json['title'] ?? '').toString();
+    }
+    if (type == 'table') {
+      return '';
+    }
+    if (type == 'datagrid' || type == 'editgrid') {
+      final rawLabel = (json['label'] ?? json['title'] ?? '').toString();
+      final trimmed = rawLabel.trim();
+      if (trimmed == 'Data Grid' || trimmed == 'Edit Grid') {
+        return '';
+      }
+      return rawLabel;
+    }
+    return (json['label'] ?? json['title'] ?? '').toString();
+  }
+
+  static Object? _normalizeDefaultValue(String type, Object? raw) {
+    if (raw == null) return null;
+    if (raw is String && raw.isEmpty) {
+      if (type == 'select' ||
+          type == 'datetime' ||
+          type == 'day' ||
+          type == 'time' ||
+          type == 'number' ||
+          type == 'currency' ||
+          type == 'radio') {
+        return null;
+      }
+    }
+    return raw;
+  }
+
+  static Object? _normalizeCalculateValue(Object? raw) {
+    if (raw == null) return null;
+    if (raw is String) {
+      return raw.trim().isEmpty ? null : raw.trim();
+    }
+    if (raw is Map) {
+      return raw.isEmpty ? null : raw;
+    }
+    return null;
+  }
+
+  static List<Map<String, Object?>> _parseLogicRules(Object? rawLogic) {
+    if (rawLogic is! List || rawLogic.isEmpty) {
+      return const <Map<String, Object?>>[];
+    }
+    final rules = <Map<String, Object?>>[];
+    for (final entry in rawLogic) {
+      final map = _asStringKeyedMap(entry);
+      if (map != null && map.isNotEmpty) {
+        rules.add(map);
+      }
+    }
+    return List<Map<String, Object?>>.unmodifiable(rules);
   }
 
   static bool _isLayoutOnlyType(String type) => switch (type) {

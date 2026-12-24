@@ -39,7 +39,7 @@ class _FormioLayoutComponentState extends State<FormioLayoutComponent> {
     final spacing = widget.contextData.theme.fieldSpacing;
     final built = <Widget>[];
     for (var i = 0; i < children.length; i++) {
-      if (children[i].hidden || children[i].type == 'hidden') continue;
+      if (children[i].isPermanentlyHidden) continue;
       if (built.isNotEmpty) {
         built.add(SizedBox(height: spacing));
       }
@@ -102,7 +102,7 @@ class _FormioLayoutComponentState extends State<FormioLayoutComponent> {
 
     return LayoutBuilder(
       builder: (boxContext, constraints) {
-        final isCompact = constraints.maxWidth < 560;
+        final isCompact = constraints.maxWidth <= 640;
         if (isCompact) {
           final stacked = <Widget>[];
           for (final col in comp.columns) {

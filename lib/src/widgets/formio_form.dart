@@ -386,7 +386,7 @@ class _FormioFormState extends State<FormioForm> {
     FormioLocalizations loc,
   ) {
     final nodes = controller.schema.components
-        .where((c) => !c.hidden && c.type != 'hidden')
+        .where((c) => !c.isPermanentlyHidden)
         .toList();
     if (widget.showDefaultSubmitButton &&
         !controller.readOnly &&
@@ -629,7 +629,7 @@ class _FormioWizardBody extends StatelessWidget {
         final pages = controller.schema.wizardPages;
         final safeStep = stepIndex.clamp(0, pages.length - 1);
         final pageChildren = pages[safeStep].components
-            .where((c) => !c.hidden && c.type != 'hidden')
+            .where((c) => !c.isPermanentlyHidden)
             .toList(growable: false);
 
         return FormioWizardStepper(
@@ -683,7 +683,7 @@ class _FormioIsolatedNode extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (component.hidden || component.type == 'hidden') {
+    if (component.isPermanentlyHidden) {
       return const SizedBox.shrink();
     }
 

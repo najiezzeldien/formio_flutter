@@ -85,6 +85,18 @@ class FormioJsInterpreter {
 
   static Object? _sanitizeOutput(Object? raw) {
     if (raw is FormioDecimal) return raw.toJsonValue();
+    if (raw is FormioJsDateValue) {
+      final dt = raw.dateTime;
+      return dt == null
+          ? null
+          : WesternDigitsNormalizer.normalize(dt.toUtc().toIso8601String());
+    }
+    if (raw is FormioMomentValue) {
+      final dt = raw.dateTime;
+      return (!raw.isValidMoment || dt == null)
+          ? null
+          : WesternDigitsNormalizer.normalize(dt.toUtc().toIso8601String());
+    }
     if (raw is _JsCallable || raw is _BuiltinNamespace) return null;
     if (raw is List) {
       return raw.map(_sanitizeOutput).toList(growable: false);
@@ -1500,8 +1512,8 @@ class _JsRunner {
     final val = _eval(expr.operand, scope);
     return switch (expr.op) {
       '!' => !_isTruthy(val),
-      '-' => -(FormioDecimal.tryParse(val) ?? FormioDecimal.zero),
-      '+' => FormioDecimal.tryParse(val) ?? double.nan,
+      '-' => -(_coerceDecimal(val) ?? FormioDecimal.zero),
+      '+' => _coerceDecimal(val) ?? double.nan,
       'void' => null,
       _ => null,
     };
@@ -1615,8 +1627,8 @@ class _JsRunner {
       }
       return combined;
     }
-    final decL = FormioDecimal.tryParse(left) ?? FormioDecimal.zero;
-    final decR = FormioDecimal.tryParse(right);
+    final decL = _coerceDecimal(left) ?? FormioDecimal.zero;
+    final decR = _coerceDecimal(right);
     return switch (op) {
       '-' => decL - (decR ?? FormioDecimal.zero),
       '*' => decL * (decR ?? FormioDecimal.zero),
@@ -1624,6 +1636,22 @@ class _JsRunner {
       '%' => _modulo(decL, decR),
       _ => null,
     };
+  }
+
+  static FormioDecimal? _coerceDecimal(Object? raw) {
+    if (raw is FormioJsDateValue) {
+      final dt = raw.dateTime;
+      return dt == null
+          ? null
+          : FormioDecimal.fromInt(dt.millisecondsSinceEpoch);
+    }
+    if (raw is FormioMomentValue) {
+      final dt = raw.dateTime;
+      return (!raw.isValidMoment || dt == null)
+          ? null
+          : FormioDecimal.fromInt(dt.millisecondsSinceEpoch);
+    }
+    return FormioDecimal.tryParse(raw);
   }
 
   static Object? _modulo(FormioDecimal left, FormioDecimal? right) {
@@ -2300,8 +2328,10 @@ class _JsRunner {
 
   static bool _compare(Object? a, Object? b, bool Function(int) pred) {
     if ((a is double && a.isNaN) || (b is double && b.isNaN)) return false;
-    final decA = FormioDecimal.tryParse(a);
-    final decB = FormioDecimal.tryParse(b);
+    if (a is FormioJsDateValue && a.dateTime == null) return false;
+    if (b is FormioJsDateValue && b.dateTime == null) return false;
+    final decA = _coerceDecimal(a);
+    final decB = _coerceDecimal(b);
     if (decA != null && decB != null) return pred(decA.compareTo(decB));
     if (a is String && b is String) return pred(a.compareTo(b));
     return false;
