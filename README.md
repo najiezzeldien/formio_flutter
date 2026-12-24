@@ -1,6 +1,7 @@
 # formio_kit
 
 [![Pub Version](https://img.shields.io/pub/v/formio_kit.svg)](https://pub.dev/packages/formio_kit)
+[![CI](https://github.com/najiezzeldien/formio_kit/actions/workflows/ci.yml/badge.svg)](https://github.com/najiezzeldien/formio_kit/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-teal.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20Web%20%7C%20macOS%20%7C%20Windows%20%7C%20Linux-blue)](https://pub.dev/packages/formio_kit)
 
@@ -10,9 +11,9 @@ Originally architected and maintained by **Naji Ezzeldien ([@najiezzeldien](http
 
 | Native enterprise form | Exact SAR VAT math | Wizard validation |
 | :---: | :---: | :---: |
-| ![Enterprise Form.io form](screenshots/01_enterprise_form.webp) | ![Exact SAR VAT calculation](screenshots/03_exact_sar_vat.webp) | ![Wizard validation](screenshots/04_wizard_validation.webp) |
+| ![Enterprise Form.io form](https://raw.githubusercontent.com/najiezzeldien/formio_kit/main/screenshots/01_enterprise_form.webp) | ![Exact SAR VAT calculation](https://raw.githubusercontent.com/najiezzeldien/formio_kit/main/screenshots/03_exact_sar_vat.webp) | ![Wizard validation](https://raw.githubusercontent.com/najiezzeldien/formio_kit/main/screenshots/04_wizard_validation.webp) |
 | **JSONLogic conditionals** | **Custom registry (dark)** | **Arabic RTL viewer + Tafqeet** |
-| ![JSONLogic conditional field](screenshots/02_jsonlogic_conditional.webp) | ![Custom component registry in dark mode](screenshots/05_custom_registry_dark.webp) | ![Arabic RTL submission viewer](screenshots/06_viewer_rtl_tafqeet.webp) |
+| ![JSONLogic conditional field](https://raw.githubusercontent.com/najiezzeldien/formio_kit/main/screenshots/02_jsonlogic_conditional.webp) | ![Custom component registry in dark mode](https://raw.githubusercontent.com/najiezzeldien/formio_kit/main/screenshots/05_custom_registry_dark.webp) | ![Arabic RTL submission viewer](https://raw.githubusercontent.com/najiezzeldien/formio_kit/main/screenshots/06_viewer_rtl_tafqeet.webp) |
 
 ---
 
@@ -327,7 +328,7 @@ See [`example/README.md`](example/README.md) for a tour of each tab.
 
 ## Contributing
 
-Community contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before submitting a Pull Request to [`github.com/najiezzeldien/formio_flutter`](https://github.com/najiezzeldien/formio_flutter).
+Community contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before submitting a Pull Request to [`github.com/najiezzeldien/formio_kit`](https://github.com/najiezzeldien/formio_kit).
 
 ## License & Attribution
 

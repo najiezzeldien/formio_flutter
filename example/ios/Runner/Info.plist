@@ -20,7 +20,7 @@
 		<string>ar</string>
 	</array>
 	<key>CFBundleName</key>
-	<string>formio_flutter_example</string>
+	<string>formio_kit_example</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

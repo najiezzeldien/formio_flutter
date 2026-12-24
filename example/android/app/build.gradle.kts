@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.najiezzeldien.formio_flutter_example"
+    namespace = "io.github.najiezzeldien.formio_kit_example"
     compileSdk = 37
     compileSdkMinor = 2
     buildToolsVersion = "37.0.0"
@@ -18,7 +18,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.najiezzeldien.formio_flutter_example"
+        applicationId = "io.github.najiezzeldien.formio_kit_example"
         minSdk = 26
         targetSdk = 37
         versionCode = flutter.versionCode

@@ -15,7 +15,7 @@ Thank you for your interest in contributing to **`formio_kit`**, originally arch
 
 ## Pull Request Workflow
 
-1. Fork `https://github.com/najiezzeldien/formio_flutter` and create a feature branch (`feat/your-feature` or `fix/issue-description`).
+1. Fork `https://github.com/najiezzeldien/formio_kit` and create a feature branch (`feat/your-feature` or `fix/issue-description`).
 2. Add unit or widget tests under `test/` covering your change.
 3. Verify locally before opening a Pull Request:
    ```sh

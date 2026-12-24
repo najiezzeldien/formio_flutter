@@ -2,10 +2,10 @@ name: formio_kit
 description: >-
   High-performance, customizable Form.io dynamic form renderer, wizard engine,
   JSONLogic evaluator, and zero-latency submission viewer for Flutter.
-version: 1.0.0
-homepage: https://github.com/najiezzeldien/formio_flutter
-repository: https://github.com/najiezzeldien/formio_flutter
-issue_tracker: https://github.com/najiezzeldien/formio_flutter/issues
+version: 1.0.1
+homepage: https://github.com/najiezzeldien/formio_kit
+repository: https://github.com/najiezzeldien/formio_kit
+issue_tracker: https://github.com/najiezzeldien/formio_kit/issues
 
 topics:
   - form

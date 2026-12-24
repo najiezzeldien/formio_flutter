@@ -2,6 +2,11 @@
 
 All notable changes to `formio_kit` are documented in this file.
 
+## 1.0.1
+
+* **Repository & metadata:** updated canonical GitHub repository, homepage, issue tracker, and security advisory URLs to `https://github.com/najiezzeldien/formio_kit`.
+* **Example & screenshots:** unified native runner identifiers across Android, iOS, macOS, Windows, and Linux under `formio_kit_example` and refreshed Studio screenshots to display `formio_kit Studio`.
+
 ## 1.0.0
 
 Initial stable release of `formio_kit`, architected by Naji Ezzeldien (`najiezzeldien`).
