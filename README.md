@@ -190,8 +190,11 @@ FormioSubmissionViewer(
   data: submissionMap,
   schema: asyncSchemaOrNull, // Renders immediately when null; upgrades once non-null!
   timezone: FormioTimezone.asiaRiyadh,
-  // Optional: resolve stored ids of remote (dataSrc: 'url') selects to labels.
+  showCurrencyInWords: true, // Optional AR/EN Tafqeet beneath currency amounts
   optionOverrides: {'department': cachedDepartmentOptions},
+  fieldFilter: (field) => field.key != 'duplicateHeaderKey',
+  headerBuilder: (context) => const MyFinancialSummaryBanner(),
+  footerBuilder: (context) => const MyVerificationSection(),
 );
 ```
 
@@ -228,6 +231,10 @@ final formattedSar = FormioCurrencyPreset.sar.format(vat); // "187.58 SAR" (away
 
 final walletLyd = FormioDecimal.parse('99.9999');
 final formattedLyd = FormioCurrencyPreset.lyd.format(walletLyd); // "99.999 LYD" (downwardTruncation)
+
+// Bilingual Arabic & English monetary spelling (Tafqeet):
+final wordsAr = FormioTafqeet.format('18868.00', currencyCode: 'SAR', locale: 'ar');
+final wordsEn = FormioTafqeet.format('18868.00', currencyCode: 'SAR', locale: 'en');
 ```
 
 ---
@@ -241,7 +248,7 @@ final formattedLyd = FormioCurrencyPreset.lyd.format(walletLyd); // "99.999 LYD"
 * **Rich Media & Signatures**: `signature` (zero-dependency vector SVG pad), `file` (single/multi-file attachments via `FormioFileAdapter`).
 * **Repeating & Matrix Data**: `datagrid`, `editgrid`, `survey`.
 * **Structural & Multi-Step Layouts**: Multi-page `wizard` (`FormioWizardStepper`), `panel`, `fieldset`, `well`, responsive 12-unit `columns`, `tabs`, `table`, `container`, `htmlelement`, `content`, `button` (`submit`, `reset`, `event`), and `FormioSkeleton`.
-* **Logic & Validation**: Pure-Dart `JsonLogicEvaluator`, safe `FormioExpressionEvaluator` (`calculateValue`, `conditional`, `validate.custom`), `clearOnHide`, and runtime `FormioSchema.localize(dictionary)`.
+* **Logic, Multi-Line JS, `moment(...)` & Validation**: Pure-Dart `JsonLogicEvaluator`, AST-cached bounded `FormioExpressionEvaluator` (`if`/`else`, `for`/`while`, closures, `Array.reduce`/`map`/`filter`, `moment(...).diff/add/format`, `Math.*`, `RegExp`, `tafqeet(...)`, and host-registered `customFunctions`), `clearOnHide`, and runtime `FormioSchema.localize(dictionary)`.
 
 ---
 

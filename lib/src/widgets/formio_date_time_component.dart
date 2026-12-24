@@ -83,14 +83,11 @@ class FormioDateTimeComponent extends StatelessWidget {
       return WesternDigitsNormalizer.normalize(str);
     }
 
-    final parsed = DateTime.tryParse(str);
-    if (parsed == null) {
-      return WesternDigitsNormalizer.normalize(str);
-    }
-    return contextData.controller.timezone.formatDisplay(
-      parsed,
+    final formatted = contextData.controller.timezone.formatIsoString(
+      str,
       includeTime: contextData.component.enableTime,
     );
+    return formatted ?? WesternDigitsNormalizer.normalize(str);
   }
 
   Future<void> _pickValue(BuildContext context) async {

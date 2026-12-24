@@ -143,11 +143,38 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
           'validate': <String, Object?>{'required': true},
         },
         <String, Object?>{
+          'type': 'datetime',
+          'key': 'startDate',
+          'label': 'Start Date',
+          'defaultValue': '2026-05-10',
+        },
+        <String, Object?>{
+          'type': 'datetime',
+          'key': 'endDate',
+          'label': 'End Date',
+          'defaultValue': '2026-05-14',
+        },
+        <String, Object?>{
+          'type': 'number',
+          'key': 'durationDays',
+          'label': 'Duration (moment.diff Days)',
+          'decimalLimit': 0,
+          'disabled': true,
+          'calculateValue': "value = moment(data.endDate).isValid() && moment(data.startDate).isValid() ? Math.max(0, moment(data.endDate).diff(moment(data.startDate), 'days') + 1) : 0;",
+        },
+        <String, Object?>{
           'type': 'currency',
           'key': 'budgetSar',
           'label': 'Approved Budget',
           'currency': 'SAR',
           'defaultValue': '15000.00',
+        },
+        <String, Object?>{
+          'type': 'textfield',
+          'key': 'budgetInWords',
+          'label': 'Amount in Words (Tafqeet)',
+          'disabled': true,
+          'calculateValue': "value = tafqeet(data.budgetSar, 'SAR', 'ar');",
         },
       ],
     };
@@ -499,6 +526,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
           ),
           data: _lastSubmittedPayload,
           schema: _viewerUsesSchema ? enterpriseSchema : null,
+          showCurrencyInWords: true,
           optionOverrides: <String, List<FormioSelectOption>>{
             'department': DemoSchemas.departmentOptions(lang),
           },

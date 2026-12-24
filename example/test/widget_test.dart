@@ -67,6 +67,10 @@ void main() {
     expect(find.text('Corporate Entity'), findsOneWidget);
     expect(find.text('Engineering & Architecture'), findsOneWidget);
     expect(find.text('4,314.23 SAR'), findsOneWidget);
+    expect(
+      find.textContaining('Four Thousand Three Hundred Fourteen Saudi Riyals'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Raw data'));
     await tester.pumpAndSettle();

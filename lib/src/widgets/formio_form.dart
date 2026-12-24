@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../controller/formio_controller.dart';
 import '../controller/formio_field_state.dart';
 import '../core/formio_timezone.dart';
+import '../engine/formio_custom_function.dart';
 import '../engine/formio_file_adapter.dart';
 import '../engine/formio_network_adapter.dart';
 import '../localization/formio_localizations.dart';
@@ -47,6 +48,7 @@ class FormioForm extends StatefulWidget {
     this.networkAdapter,
     this.networkHeaders = const <String, String>{},
     this.fileAdapter,
+    this.customFunctions = const <String, FormioCustomFunction>{},
     this.showDefaultSubmitButton = false,
     this.onChanged,
     this.onDraftChanged,
@@ -73,6 +75,7 @@ class FormioForm extends StatefulWidget {
     this.networkAdapter,
     this.networkHeaders = const <String, String>{},
     this.fileAdapter,
+    this.customFunctions = const <String, FormioCustomFunction>{},
     this.showDefaultSubmitButton = false,
     this.onChanged,
     this.onDraftChanged,
@@ -127,6 +130,10 @@ class FormioForm extends StatefulWidget {
 
   /// Optional file picker/previewer adapter for `file` components.
   final FormioFileAdapter? fileAdapter;
+
+  /// Pure-Dart custom functions callable from Form.io JS expressions when
+  /// [controller] is omitted.
+  final Map<String, FormioCustomFunction> customFunctions;
 
   /// Whether to append a localized submit button when the schema omits one.
   final bool showDefaultSubmitButton;
@@ -210,6 +217,7 @@ class _FormioFormState extends State<FormioForm> {
       timezone: widget.timezone,
       networkAdapter: widget.networkAdapter,
       networkHeaders: widget.networkHeaders,
+      customFunctions: widget.customFunctions,
       onChanged: widget.onChanged,
       onDraftChanged: widget.onDraftChanged,
     );

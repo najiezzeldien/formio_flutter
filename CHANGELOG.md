@@ -25,6 +25,9 @@ All notable changes to `formio_flutter` are documented in this file.
 * **Desktop & web:** wizard steps and `tabs` chips wrap instead of scrolling horizontally (mouse users could not reach hidden steps); the signature pad shows a precise pointer cursor.
 * **Example:** added Linux and Windows runners and branded web metadata so the studio runs on all six supported platforms.
 * **Packaging:** `LICENSE` now carries the verbatim Apache-2.0 text so pub.dev detects the OSI-approved license (attribution remains in `NOTICE`); verified 160/160 pana points, WASM-ready, and a clean `pub publish --dry-run` on Flutter 3.50.4 / Dart 3.14.4 (latest stable).
+* **Feature:** upgraded `FormioExpressionEvaluator` to an AST-cached, step-budget-bounded pure-Dart JavaScript subset interpreter supporting multi-line `if`/`else`, `for`/`for..of`/`while` loops, closures, `Array.reduce`/`map`/`filter`/`some`/`every`, Moment.js date math (`moment(a).diff(moment(b), 'days')`, `.add`, `.subtract`, `.isBefore`, `.format`), `new Date(...)`, `Math.*`, `RegExp` literals, `tafqeet(...)`, and host-registered `FormioCustomFunction` callbacks (`customFunctions` on `FormioForm`, `FormioController`, and `FormioSubmissionViewer`).
+* **Feature:** added `FormioTafqeet` deterministic bilingual (`ar` / `en`) amount-in-words converter backed by exact `BigInt` `FormioDecimal` units (`SAR`, `LYD`, `USD`, `EUR`).
+* **Feature:** added `respectConditionals`, `showCurrencyInWords`, `fieldFilter`, `fieldRowBuilder`, `headerBuilder`, and `footerBuilder` to `FormioSubmissionViewer` (plus empty-DataGrid panel suppression), and added `FormioTimezone.formatIsoString` to preserve naive server timestamps alongside offset/UTC instants.
 
 ## 1.0.0
 

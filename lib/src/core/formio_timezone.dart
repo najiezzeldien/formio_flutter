@@ -64,6 +64,32 @@ class FormioTimezone {
   /// numerals (`0123456789`).
   String formatDisplay(DateTime instant, {bool includeTime = false}) {
     final wall = toDisplayWallClock(instant);
+    return _formatWallClock(wall, includeTime: includeTime);
+  }
+
+  /// Formats an ISO-8601 date/timestamp string [rawIso] at this display
+  /// boundary using Western numerals (`0123456789`).
+  ///
+  /// Explicit UTC or offset timestamps (`...Z`, `...+03:00`) are converted to
+  /// this timezone, while naive server wall-clock strings (`2026-01-20T00:00:00`
+  /// without an offset) preserve their exact wall-clock components without
+  /// double-shifting by the device's operating-system timezone.
+  String? formatIsoString(String rawIso, {bool includeTime = false}) {
+    final trimmed = WesternDigitsNormalizer.normalize(rawIso.trim());
+    if (trimmed.isEmpty) return null;
+    final parsed = DateTime.tryParse(trimmed);
+    if (parsed == null) return null;
+    if (_hasExplicitZoneRegex.hasMatch(trimmed)) {
+      return formatDisplay(parsed, includeTime: includeTime);
+    }
+    return _formatWallClock(parsed, includeTime: includeTime);
+  }
+
+  static final RegExp _hasExplicitZoneRegex = RegExp(
+    r'(?:[zZ]|[+-]\d{2}:?\d{2})$',
+  );
+
+  static String _formatWallClock(DateTime wall, {required bool includeTime}) {
     final yyyy = WesternDigitsNormalizer.padInt(wall.year, 4);
     final mm = WesternDigitsNormalizer.padInt(wall.month);
     final dd = WesternDigitsNormalizer.padInt(wall.day);

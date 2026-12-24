@@ -4,12 +4,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/formio_currency_preset.dart';
 import '../core/formio_decimal.dart';
+import '../core/formio_tafqeet.dart';
 import '../core/formio_timezone.dart';
 import '../core/western_digits_normalizer.dart';
+import '../engine/formio_custom_function.dart';
+import '../engine/formio_expression_evaluator.dart';
+import '../engine/json_logic_evaluator.dart';
 import '../localization/formio_localizations.dart';
 import '../models/formio_component_schema.dart';
+import '../models/formio_conditional_rule.dart';
 import '../models/formio_schema.dart';
 import '../models/formio_select_option.dart';
+import '../models/formio_viewer_field_data.dart';
 import '../theme/formio_theme.dart';
 
 /// Zero-latency read-only Form.io submission renderer.
@@ -17,8 +23,9 @@ import '../theme/formio_theme.dart';
 /// Displays raw submission data **immediately** (using intelligent key
 /// humanization and type auto-detection) even before a remote [FormioSchema]
 /// finishes loading, then upgrades seamlessly to schema-driven section cards,
-/// option labels, currency presets, and repeating grid rows once [schema] is
-/// available.
+/// conditional visibility filtering, option labels, currency presets, optional
+/// bilingual amount-in-words ([FormioTafqeet]), and repeating grid rows once
+/// [schema] is available.
 class FormioSubmissionViewer extends StatelessWidget {
   /// Creates a read-only viewer from a decoded [data] map and optional [schema].
   const FormioSubmissionViewer({
@@ -27,8 +34,15 @@ class FormioSubmissionViewer extends StatelessWidget {
     this.timezone = FormioTimezone.deviceLocal,
     this.hiddenSystemKeys = const <String>{'submit', 'metadata'},
     this.hideEmptyFields = true,
+    this.respectConditionals = true,
+    this.showCurrencyInWords = false,
     this.padding = EdgeInsets.zero,
     this.optionOverrides = const <String, List<FormioSelectOption>>{},
+    this.customFunctions = const <String, FormioCustomFunction>{},
+    this.fieldFilter,
+    this.fieldRowBuilder,
+    this.headerBuilder,
+    this.footerBuilder,
     super.key,
   });
 
@@ -39,9 +53,18 @@ class FormioSubmissionViewer extends StatelessWidget {
     FormioTimezone timezone = FormioTimezone.deviceLocal,
     Set<String> hiddenSystemKeys = const <String>{'submit', 'metadata'},
     bool hideEmptyFields = true,
+    bool respectConditionals = true,
+    bool showCurrencyInWords = false,
     EdgeInsetsGeometry padding = EdgeInsets.zero,
     Map<String, List<FormioSelectOption>> optionOverrides =
         const <String, List<FormioSelectOption>>{},
+    Map<String, FormioCustomFunction> customFunctions =
+        const <String, FormioCustomFunction>{},
+    bool Function(FormioViewerFieldData field)? fieldFilter,
+    Widget Function(BuildContext context, FormioViewerFieldData field)?
+    fieldRowBuilder,
+    WidgetBuilder? headerBuilder,
+    WidgetBuilder? footerBuilder,
     Key? key,
   }) {
     Map<String, Object?> parsed = const <String, Object?>{};
@@ -68,8 +91,15 @@ class FormioSubmissionViewer extends StatelessWidget {
       timezone: timezone,
       hiddenSystemKeys: hiddenSystemKeys,
       hideEmptyFields: hideEmptyFields,
+      respectConditionals: respectConditionals,
+      showCurrencyInWords: showCurrencyInWords,
       padding: padding,
       optionOverrides: optionOverrides,
+      customFunctions: customFunctions,
+      fieldFilter: fieldFilter,
+      fieldRowBuilder: fieldRowBuilder,
+      headerBuilder: headerBuilder,
+      footerBuilder: footerBuilder,
     );
   }
 
@@ -79,14 +109,22 @@ class FormioSubmissionViewer extends StatelessWidget {
   /// Optional Form.io schema enriching labels, panels, options, and currencies.
   final FormioSchema? schema;
 
-  /// Display timezone boundary applied to ISO-8601 UTC timestamps.
+  /// Display timezone boundary applied to ISO-8601 timestamps.
   final FormioTimezone timezone;
 
   /// Keys omitted from read-only display (such as `'submit'` or `'metadata'`).
   final Set<String> hiddenSystemKeys;
 
-  /// Whether null, blank, or empty fields are hidden automatically.
+  /// Whether null, blank, or empty fields and empty grid rows are hidden.
   final bool hideEmptyFields;
+
+  /// Whether components whose Form.io `conditional` evaluates to `false`
+  /// against [data] are suppressed from the read-only display.
+  final bool respectConditionals;
+
+  /// Whether `currency` fields automatically display a localized Arabic/English
+  /// amount-in-words subtitle ([FormioTafqeet]) beneath the numeric amount.
+  final bool showCurrencyInWords;
 
   /// Outer padding around the viewer container.
   final EdgeInsetsGeometry padding;
@@ -96,22 +134,49 @@ class FormioSubmissionViewer extends StatelessWidget {
   /// not embedded in the schema.
   final Map<String, List<FormioSelectOption>> optionOverrides;
 
+  /// Optional custom pure-Dart functions available when evaluating
+  /// `customConditional` scripts in read-only mode.
+  final Map<String, FormioCustomFunction> customFunctions;
+
+  /// Optional predicate returning `false` to omit specific fields (for example
+  /// deduplicating fields already displayed in a parent applicant header).
+  final bool Function(FormioViewerFieldData field)? fieldFilter;
+
+  /// Optional custom row widget builder overriding the default key/value row
+  /// presentation (for example adding copy buttons, status pills, or badges).
+  final Widget Function(BuildContext context, FormioViewerFieldData field)?
+  fieldRowBuilder;
+
+  /// Optional widget rendered at the top of the viewer (for example a
+  /// highlighted Financial Payment & Tafqeet banner).
+  final WidgetBuilder? headerBuilder;
+
+  /// Optional widget rendered at the bottom of the viewer (for example a Leave
+  /// Balance KPI summary or verification checklist).
+  final WidgetBuilder? footerBuilder;
+
   static final RegExp _isoTimestampRegex = RegExp(
     r'^\d{4}-\d{2}-\d{2}(?:T|\s)\d{2}:\d{2}',
   );
   static final RegExp _isoDateOnlyRegex = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+  static const JsonLogicEvaluator _jsonLogic = JsonLogicEvaluator();
 
   @override
   Widget build(BuildContext context) {
     final loc = FormioLocalizations.of(context);
     final formTheme = FormioTheme.of(context);
     final scheme = Theme.of(context).colorScheme;
+    final evaluator = FormioExpressionEvaluator(
+      customFunctions: customFunctions,
+    );
 
+    final header = headerBuilder?.call(context);
+    final footer = footerBuilder?.call(context);
     final entries = schema != null && schema!.components.isNotEmpty
-        ? _buildSchemaDrivenWidgets(context, schema!.components, loc)
+        ? _buildSchemaDrivenWidgets(context, schema!.components, loc, evaluator)
         : _buildFallbackWidgets(context, data, loc);
 
-    if (entries.isEmpty) {
+    if (entries.isEmpty && header == null && footer == null) {
       return Padding(
         padding: padding,
         child: Container(
@@ -137,25 +202,79 @@ class FormioSubmissionViewer extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
-        children: entries,
+        children: <Widget>[
+          if (header != null) ...<Widget>[
+            header,
+            if (entries.isNotEmpty || footer != null)
+              const SizedBox(height: 12),
+          ],
+          ...entries,
+          if (footer != null) ...<Widget>[
+            if (entries.isNotEmpty) const SizedBox(height: 12),
+            footer,
+          ],
+        ],
       ),
     );
+  }
+
+  bool _isNodeVisible(
+    FormioComponentSchema node,
+    FormioExpressionEvaluator evaluator,
+  ) {
+    if (node.hidden || node.type == 'hidden') return false;
+    if (!respectConditionals || !node.conditional.hasCondition) return true;
+    return _evaluateConditional(node.conditional, evaluator);
+  }
+
+  bool _evaluateConditional(
+    FormioConditionalRule rule,
+    FormioExpressionEvaluator evaluator,
+  ) {
+    try {
+      if (rule.jsonLogic != null) {
+        if (rule.jsonLogic is String) {
+          final rawExpr = (rule.jsonLogic! as String).trim();
+          if (rawExpr.isEmpty) return true;
+          final res = evaluator.evaluateAssignment(rawExpr, <String, Object?>{
+            'data': data,
+            'row': data,
+            'show': true,
+          }, targetVariable: 'show');
+          return JsonLogicEvaluator.isTruthy(res);
+        }
+        final res = _jsonLogic.evaluate(rule.jsonLogic, <String, Object?>{
+          'data': data,
+          ...data,
+        });
+        return JsonLogicEvaluator.isTruthy(res);
+      }
+      if (rule.whenField != null && rule.show != null) {
+        final actual = JsonLogicEvaluator.lookupPath(data, rule.whenField!);
+        final expected = rule.equalsValue?.toString() ?? '';
+        final matched = (actual?.toString() ?? '') == expected;
+        return matched ? rule.show! : !rule.show!;
+      }
+    } on Object {
+      return true;
+    }
+    return true;
   }
 
   List<Widget> _buildSchemaDrivenWidgets(
     BuildContext context,
     List<FormioComponentSchema> nodes,
     FormioLocalizations loc,
+    FormioExpressionEvaluator evaluator,
   ) {
     final widgets = <Widget>[];
     final formTheme = FormioTheme.of(context);
     final scheme = Theme.of(context).colorScheme;
 
     for (final node in nodes) {
-      if (node.hidden ||
-          node.type == 'hidden' ||
-          node.type == 'button' ||
-          hiddenSystemKeys.contains(node.key)) {
+      if (node.type == 'button' ||
+          hiddenSystemKeys.contains(node.key) ||
+          !_isNodeVisible(node, evaluator)) {
         continue;
       }
 
@@ -163,7 +282,12 @@ class FormioSubmissionViewer extends StatelessWidget {
           node.type == 'fieldset' ||
           node.type == 'well' ||
           node.type == 'tabs') {
-        final inner = _buildSchemaDrivenWidgets(context, node.components, loc);
+        final inner = _buildSchemaDrivenWidgets(
+          context,
+          node.components,
+          loc,
+          evaluator,
+        );
         if (inner.isEmpty) continue;
         widgets.add(
           Padding(
@@ -206,8 +330,19 @@ class FormioSubmissionViewer extends StatelessWidget {
       if (node.type == 'columns') {
         for (final col in node.columns) {
           widgets.addAll(
-            _buildSchemaDrivenWidgets(context, col.components, loc),
+            _buildSchemaDrivenWidgets(context, col.components, loc, evaluator),
           );
+        }
+        continue;
+      }
+
+      if (node.type == 'table') {
+        for (final row in node.tableRows) {
+          for (final cell in row) {
+            widgets.addAll(
+              _buildSchemaDrivenWidgets(context, cell, loc, evaluator),
+            );
+          }
         }
         continue;
       }
@@ -215,7 +350,10 @@ class FormioSubmissionViewer extends StatelessWidget {
       if (node.isRepeatingGrid) {
         final rawRows = data[node.key];
         if (rawRows is! List || rawRows.isEmpty) continue;
-        widgets.add(_buildGridSummary(context, node, rawRows, loc));
+        final summary = _buildGridSummary(context, node, rawRows, loc);
+        if (summary != null) {
+          widgets.add(summary);
+        }
         continue;
       }
 
@@ -228,13 +366,41 @@ class FormioSubmissionViewer extends StatelessWidget {
       final label = node.label.trim().isNotEmpty
           ? node.label
           : _humanizeKey(node.key);
-      widgets.add(_buildKeyValueRow(context, label, formatted));
+      final tafqeet = _resolveAmountInWords(node, rawValue, loc);
+      final descriptor = FormioViewerFieldData(
+        key: node.key,
+        label: label,
+        formattedValue: formatted,
+        rawValue: rawValue,
+        component: node,
+        amountInWords: tafqeet,
+      );
+      if (fieldFilter != null && !fieldFilter!(descriptor)) continue;
+
+      widgets.add(_renderFieldRow(context, descriptor));
     }
 
     return widgets;
   }
 
-  Widget _buildGridSummary(
+  String? _resolveAmountInWords(
+    FormioComponentSchema node,
+    Object? rawValue,
+    FormioLocalizations loc,
+  ) {
+    if (node.type != 'currency') return null;
+    final enabled = showCurrencyInWords || node.raw['spellOutCurrency'] == true;
+    if (!enabled) return null;
+    final words = FormioTafqeet.format(
+      rawValue,
+      currencyCode: node.currencyCode,
+      locale: loc.localeName,
+      overrideDecimalDigits: node.decimalLimit,
+    );
+    return words.isEmpty ? null : words;
+  }
+
+  Widget? _buildGridSummary(
     BuildContext context,
     FormioComponentSchema grid,
     List<Object?> rows,
@@ -253,12 +419,22 @@ class FormioSubmissionViewer extends StatelessWidget {
       final cellRows = <Widget>[];
       for (final child in grid.components) {
         if (!child.input) continue;
-        final val = _formatSchemaValue(child, rowMap[child.key], loc);
+        final rawCell = rowMap[child.key];
+        final val = _formatSchemaValue(child, rawCell, loc);
         if (hideEmptyFields && val.isEmpty) continue;
         final label = child.label.trim().isNotEmpty
             ? child.label
             : _humanizeKey(child.key);
-        cellRows.add(_buildKeyValueRow(context, label, val));
+        final descriptor = FormioViewerFieldData(
+          key: child.key,
+          label: label,
+          formattedValue: val,
+          rawValue: rawCell,
+          component: child,
+          amountInWords: _resolveAmountInWords(child, rawCell, loc),
+        );
+        if (fieldFilter != null && !fieldFilter!(descriptor)) continue;
+        cellRows.add(_renderFieldRow(context, descriptor));
       }
       if (cellRows.isEmpty) continue;
       rowCards.add(
@@ -276,7 +452,7 @@ class FormioSubmissionViewer extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Text(
-                '#${WesternDigitsNormalizer.normalize((i + 1).toString())}',
+                '#${WesternDigitsNormalizer.normalize((rowCards.length + 1).toString())}',
                 textDirection: TextDirection.ltr,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   fontWeight: FontWeight.w700,
@@ -291,7 +467,7 @@ class FormioSubmissionViewer extends StatelessWidget {
       );
     }
 
-    if (rowCards.isEmpty) return const SizedBox.shrink();
+    if (rowCards.isEmpty) return null;
     return Padding(
       padding: const EdgeInsetsDirectional.only(bottom: 12),
       child: Column(
@@ -321,7 +497,14 @@ class FormioSubmissionViewer extends StatelessWidget {
       if (hiddenSystemKeys.contains(entry.key)) continue;
       final formatted = _formatRawFallbackValue(entry.value, loc);
       if (hideEmptyFields && formatted.isEmpty) continue;
-      rows.add(_buildKeyValueRow(context, _humanizeKey(entry.key), formatted));
+      final descriptor = FormioViewerFieldData(
+        key: entry.key,
+        label: _humanizeKey(entry.key),
+        formattedValue: formatted,
+        rawValue: entry.value,
+      );
+      if (fieldFilter != null && !fieldFilter!(descriptor)) continue;
+      rows.add(_renderFieldRow(context, descriptor));
     }
 
     if (rows.isEmpty) return const <Widget>[];
@@ -343,35 +526,54 @@ class FormioSubmissionViewer extends StatelessWidget {
     ];
   }
 
-  Widget _buildKeyValueRow(BuildContext context, String label, String value) {
+  Widget _renderFieldRow(BuildContext context, FormioViewerFieldData field) {
+    if (fieldRowBuilder != null) {
+      return fieldRowBuilder!(context, field);
+    }
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsetsDirectional.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Expanded(
-            flex: 2,
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                flex: 2,
+                child: Text(
+                  field.label,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 3,
+                child: Text(
+                  field.formattedValue,
+                  textAlign: TextAlign.end,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 3,
-            child: Text(
-              value,
+          if (field.amountInWords != null) ...<Widget>[
+            const SizedBox(height: 3),
+            Text(
+              field.amountInWords!,
               textAlign: TextAlign.end,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurface,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: scheme.primary,
                 fontWeight: FontWeight.w600,
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -512,10 +714,8 @@ class FormioSubmissionViewer extends StatelessWidget {
 
   String _formatDateOrRaw(String str, {bool includeTime = false}) {
     if (_isoTimestampRegex.hasMatch(str)) {
-      final parsed = DateTime.tryParse(str);
-      if (parsed != null) {
-        return timezone.formatDisplay(parsed, includeTime: includeTime);
-      }
+      final formatted = timezone.formatIsoString(str, includeTime: includeTime);
+      if (formatted != null) return formatted;
     }
     if (_isoDateOnlyRegex.hasMatch(str)) {
       return WesternDigitsNormalizer.normalize(str.replaceAll('-', '/'));

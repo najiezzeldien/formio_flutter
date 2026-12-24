@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../core/formio_currency_preset.dart';
 import '../core/formio_decimal.dart';
 import '../core/formio_timezone.dart';
+import '../engine/formio_custom_function.dart';
 import '../engine/formio_expression_evaluator.dart';
 import '../engine/formio_network_adapter.dart';
 import '../engine/formio_validator.dart';
@@ -33,12 +34,24 @@ class FormioController extends ChangeNotifier {
     this.timezone = FormioTimezone.deviceLocal,
     this.networkAdapter,
     this.networkHeaders = const <String, String>{},
-    this.validator = const FormioValidator(),
+    FormioValidator validator = const FormioValidator(),
     this.onChanged,
     this.onDraftChanged,
     this.draftDebounceDuration = const Duration(milliseconds: 450),
     this.autoValidateOnChange = true,
-  }) : _initialData = Map<String, Object?>.unmodifiable(initialData) {
+    Map<String, FormioCustomFunction> customFunctions =
+        const <String, FormioCustomFunction>{},
+  }) : validator = customFunctions.isEmpty
+           ? validator
+           : FormioValidator(
+               jsonLogic: validator.jsonLogic,
+               expressionEvaluator: FormioExpressionEvaluator(
+                 customFunctions: customFunctions,
+                 maxExecutionSteps:
+                     validator.expressionEvaluator.maxExecutionSteps,
+               ),
+             ),
+       _initialData = Map<String, Object?>.unmodifiable(initialData) {
     _hydrateSchema(initialData);
   }
 
@@ -741,18 +754,43 @@ class FormioController extends ChangeNotifier {
     return null;
   }
 
-  /// Returns [data] with `number` and `currency` values promoted to exact
+  /// Returns [data] with `number` and `currency` values (both at the root level
+  /// and inside repeating `datagrid`/`editgrid` row maps) promoted to exact
   /// [FormioDecimal] instances so expressions such as
-  /// `data.subtotal + data.vatAmount` add numerically instead of concatenating
-  /// the string-encoded monetary values.
+  /// `data.subtotal + data.vatAmount` or `data.items.reduce((s, r) => s + r.amount, 0)`
+  /// add numerically instead of concatenating string-encoded monetary values.
   Map<String, Object?> _numericTypedData(Map<String, Object?> data) {
     final typed = Map<String, Object?>.of(data);
     for (final entry in data.entries) {
-      final type = _componentsByKey[entry.key]?.type;
-      if (type != 'number' && type != 'currency') continue;
-      final decimal = FormioDecimal.tryParse(entry.value);
-      if (decimal != null) {
-        typed[entry.key] = decimal;
+      final comp = _componentsByKey[entry.key];
+      final type = comp?.type;
+      if (type == 'number' || type == 'currency') {
+        final decimal = FormioDecimal.tryParse(entry.value);
+        if (decimal != null) {
+          typed[entry.key] = decimal;
+        }
+      } else if ((comp?.isRepeatingGrid ?? false) && entry.value is List) {
+        final childTypes = <String, String>{
+          for (final child in comp!.components)
+            if (child.key.isNotEmpty) child.key: child.type,
+        };
+        final rawRows = entry.value! as List<Object?>;
+        typed[entry.key] = rawRows
+            .map((item) {
+              if (item is! Map) return item;
+              final rowCopy = <String, Object?>{};
+              for (final cell in item.entries) {
+                final k = cell.key.toString();
+                final ct = childTypes[k];
+                if (ct == 'number' || ct == 'currency') {
+                  rowCopy[k] = FormioDecimal.tryParse(cell.value) ?? cell.value;
+                } else {
+                  rowCopy[k] = cell.value;
+                }
+              }
+              return rowCopy;
+            })
+            .toList(growable: false);
       }
     }
     return typed;
