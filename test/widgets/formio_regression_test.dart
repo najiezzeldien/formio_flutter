@@ -336,6 +336,130 @@ void main() {
       expect(find.text('Second'), findsOneWidget);
       expect(FormioLocalizations.ar.doneLabel, equals('تم'));
     });
+
+    testWidgets(
+      'duplicate visible input keys mount with distinct GlobalKeys/FocusNodes and live-sync values',
+      (tester) async {
+        final schema = FormioSchema.fromJson(const <String, Object?>{
+          'components': <Map<String, Object?>>[
+            <String, Object?>{
+              'type': 'panel',
+              'key': 'panel',
+              'label': 'Summary Header',
+              'components': <Map<String, Object?>>[
+                <String, Object?>{
+                  'type': 'textfield',
+                  'key': 'enrollmentdate',
+                  'label': 'Enrollment Date (Mirror)',
+                  'disabled': true,
+                },
+              ],
+            },
+            <String, Object?>{
+              'type': 'panel',
+              'key': 'panel',
+              'label': 'Editable Details',
+              'components': <Map<String, Object?>>[
+                <String, Object?>{
+                  'type': 'textfield',
+                  'key': 'enrollmentdate',
+                  'label': 'Enrollment Date (Primary)',
+                  'validate': <String, Object?>{'required': true},
+                },
+              ],
+            },
+          ],
+        });
+
+        final controller = FormioController(
+          schema: schema,
+          initialData: const <String, Object?>{'enrollmentdate': '2017-12-30'},
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(wrapApp(FormioForm(controller: controller)));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        final textFields = find.byType(TextField);
+        expect(textFields, findsNWidgets(2));
+
+        final mirrorField = tester.widget<TextField>(textFields.at(0));
+        final primaryField = tester.widget<TextField>(textFields.at(1));
+        expect(mirrorField.readOnly, isTrue);
+        expect(primaryField.readOnly, isFalse);
+        expect(
+          identical(mirrorField.focusNode, primaryField.focusNode),
+          isFalse,
+        );
+        expect(mirrorField.controller?.text, equals('2017-12-30'));
+        expect(primaryField.controller?.text, equals('2017-12-30'));
+
+        // Typing into the editable field live-syncs the read-only mirror field.
+        await tester.enterText(textFields.at(1), '2026-05-01');
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.widget<TextField>(textFields.at(0)).controller?.text,
+          equals('2026-05-01'),
+        );
+        expect(
+          controller.toSubmissionMap()['enrollmentdate'],
+          equals('2026-05-01'),
+        );
+
+        // Swapping schemas while mounted retires old focus nodes/notifiers post-frame cleanly.
+        controller.updateSchema(
+          FormioSchema.fromJson(const <String, Object?>{
+            'components': <Map<String, Object?>>[
+              <String, Object?>{
+                'type': 'textfield',
+                'key': 'differentField',
+                'label': 'Different Field',
+              },
+            ],
+          }),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Different Field'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'SubmissionViewer deduplicates repeated visible schema keys by default',
+      (tester) async {
+        final schema = FormioSchema.fromJson(const <String, Object?>{
+          'components': <Map<String, Object?>>[
+            <String, Object?>{
+              'type': 'datetime',
+              'key': 'enrollmentdate',
+              'label': 'تاريخ التعيين',
+            },
+            <String, Object?>{
+              'type': 'datetime',
+              'key': 'enrollmentdate',
+              'label': 'تاريخ التعيين',
+            },
+          ],
+        });
+
+        await tester.pumpWidget(
+          wrapApp(
+            FormioSubmissionViewer(
+              schema: schema,
+              data: const <String, Object?>{'enrollmentdate': '2017-12-30'},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('تاريخ التعيين'), findsOneWidget);
+        expect(find.text('2017/12/30'), findsOneWidget);
+      },
+    );
   });
 
   group('Input widgets', () {

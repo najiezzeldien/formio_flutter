@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/formio_currency_preset.dart';
@@ -19,12 +20,46 @@ import '../models/formio_select_option.dart';
 import '../models/formio_validation_result.dart';
 import 'formio_field_state.dart';
 
+/// Internal `ValueNotifier` exposing whether external listeners remain attached
+/// so dead non-schema keys can be reclaimed safely during `updateSchema`/`reset`.
+final class _FieldValueNotifier extends ValueNotifier<FormioFieldState> {
+  _FieldValueNotifier(super._value);
+
+  bool get hasActiveListeners => hasListeners;
+}
+
+/// Per-node runtime slot decoupling widget-tree node identity (`GlobalKey`,
+/// `FocusNode`, parent visibility cascade, per-node `disabled`/`errorText`, and
+/// remote select request lifecycle) from shared `submission.data[key]` binding.
+final class _NodeSlot {
+  _NodeSlot({
+    required this.structuralId,
+    required this.node,
+    required this.parent,
+    required this.notifier,
+    required this.isReactive,
+  });
+
+  final String structuralId;
+  FormioComponentSchema node;
+  _NodeSlot? parent;
+  final _FieldValueNotifier notifier;
+  final bool isReactive;
+  FocusNode? focusNode;
+  GlobalKey? anchorKey;
+  int remoteRequestId = 0;
+}
+
 /// High-performance `O(1)` granular reactive state controller for a
 /// [FormioSchema].
 ///
-/// Each component binds to its own [ValueListenable] via [fieldListenable], so
-/// typing in a single input inside a 100-field form rebuilds **only** that
-/// component and any calculated/conditional dependents—never the entire tree.
+/// Separates **per-node widget identity** ([nodeListenable],
+/// [anchorKeyForComponent], [focusNodeForComponent]) from **shared data-key
+/// binding** ([fieldListenable], [setValue], [toSubmissionMap]), so enterprise
+/// Form.io schemas that reuse the same `key` across multiple panels, summary
+/// headers, conditional branches, or default layout containers (`panel`,
+/// `columns`, `table`) render with zero `GlobalKey`, `FocusNode`, or visibility
+/// collisions while keeping two-way values synchronized in `O(1)`.
 class FormioController extends ChangeNotifier {
   /// Creates a controller managing [_schema] initialized with [initialData].
   FormioController({
@@ -86,16 +121,22 @@ class FormioController extends ChangeNotifier {
   /// Whether touched fields re-validate immediately as the user edits them.
   final bool autoValidateOnChange;
 
-  final Map<String, ValueNotifier<FormioFieldState>> _fieldNotifiers =
-      <String, ValueNotifier<FormioFieldState>>{};
+  final Map<String, _FieldValueNotifier> _fieldNotifiers =
+      <String, _FieldValueNotifier>{};
+  final Map<FormioComponentSchema, _NodeSlot> _slotByNode =
+      Map<FormioComponentSchema, _NodeSlot>.identity();
+  final Map<String, List<_NodeSlot>> _slotsByKey = <String, List<_NodeSlot>>{};
   final Map<String, FormioComponentSchema> _componentsByKey =
       <String, FormioComponentSchema>{};
-  final List<FormioComponentSchema> _allNodes = <FormioComponentSchema>[];
-  final List<FormioComponentSchema> _reactiveNodes = <FormioComponentSchema>[];
-  final Map<String, String> _parentKeyOf = <String, String>{};
-  final Map<String, int> _remoteRequestIds = <String, int>{};
-  final Map<String, FocusNode> _focusNodes = <String, FocusNode>{};
-  final Map<String, GlobalKey> _anchorKeys = <String, GlobalKey>{};
+  final List<_NodeSlot> _reactiveSlots = <_NodeSlot>[];
+  final Map<String, FocusNode> _fallbackFocusNodes = <String, FocusNode>{};
+  final Map<String, GlobalKey> _fallbackAnchorKeys = <String, GlobalKey>{};
+
+  final Set<_FieldValueNotifier> _pendingNotifiersToDispose =
+      <_FieldValueNotifier>{};
+  final Set<FocusNode> _pendingFocusNodesToDispose = <FocusNode>{};
+  bool _retirementScheduled = false;
+
   final ValueNotifier<int> _wizardStepNotifier = ValueNotifier<int>(0);
   final StreamController<String> _customEventController =
       StreamController<String>.broadcast();
@@ -143,68 +184,224 @@ class FormioController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Returns the granular [ValueListenable] for component [key].
+  /// Returns the granular per-node [ValueListenable] for a specific
+  /// [component] instance in the schema tree.
+  ///
+  /// When [component]'s `key` is unique in the schema, this returns the exact
+  /// same underlying notifier as [fieldListenable] with zero extra allocation.
+  /// When multiple components share the same `key`, each node receives isolated
+  /// visibility, disabled, remote-options, and validation state while sharing
+  /// synchronized submission values.
+  ValueListenable<FormioFieldState> nodeListenable(
+    FormioComponentSchema component,
+  ) {
+    return _ensureSlotForComponent(component).notifier;
+  }
+
+  /// Reads the current per-node [FormioFieldState] snapshot of [component].
+  FormioFieldState nodeStateOf(FormioComponentSchema component) =>
+      _slotByNode[component]?.notifier.value ?? stateOf(component.key);
+
+  /// Returns the granular [ValueListenable] for data key [key].
   ValueListenable<FormioFieldState> fieldListenable(String key) {
     return _fieldNotifiers.putIfAbsent(
       key,
-      () => ValueNotifier<FormioFieldState>(const FormioFieldState()),
+      () => _FieldValueNotifier(const FormioFieldState()),
     );
   }
 
-  /// Reads the current [FormioFieldState] snapshot of component [key].
+  /// Reads the current [FormioFieldState] snapshot of data key [key].
   FormioFieldState stateOf(String key) =>
       _fieldNotifiers[key]?.value ?? const FormioFieldState();
 
-  /// Reads the current raw value of component [key].
+  /// Reads the current raw value of data key [key].
   Object? getValue(String key) => stateOf(key).value;
 
-  /// Returns a managed [FocusNode] for component [key], disposed automatically
-  /// with this controller.
-  FocusNode focusNodeFor(String key) =>
-      _focusNodes.putIfAbsent(key, () => FocusNode(debugLabel: 'formio_$key'));
+  /// Returns a lazily allocated, per-node managed [FocusNode] for [component],
+  /// disposed automatically by this controller.
+  FocusNode focusNodeForComponent(FormioComponentSchema component) {
+    final slot = _ensureSlotForComponent(component);
+    return slot.focusNode ??= FocusNode(
+      debugLabel: 'formio_focus_${component.key}_${slot.structuralId}',
+    );
+  }
 
-  /// Returns a stable [GlobalKey] used to scroll component [key] into view.
-  GlobalKey anchorKeyFor(String key) => _anchorKeys.putIfAbsent(
-    key,
-    () => GlobalKey(debugLabel: 'formio_anchor_$key'),
-  );
+  /// Returns a managed [FocusNode] for the primary visible component matching
+  /// [key], disposed automatically with this controller.
+  FocusNode focusNodeFor(String key) {
+    final slot = _primarySlotForKey(key);
+    if (slot != null) {
+      return focusNodeForComponent(slot.node);
+    }
+    return _fallbackFocusNodes.putIfAbsent(
+      key,
+      () => FocusNode(debugLabel: 'formio_$key'),
+    );
+  }
 
-  /// Updates component [key] with [newValue], recalculates dependent
-  /// conditionals and calculated fields, and triggers live validation if touched.
+  /// Returns a lazily allocated, per-node stable [GlobalKey] used to scroll
+  /// [component] into view without colliding across duplicate schema keys.
+  GlobalKey anchorKeyForComponent(FormioComponentSchema component) {
+    final slot = _ensureSlotForComponent(component);
+    return slot.anchorKey ??= GlobalKey(
+      debugLabel: 'formio_anchor_${component.key}_${slot.structuralId}',
+    );
+  }
+
+  /// Returns a stable [GlobalKey] for the primary visible component matching
+  /// [key].
+  GlobalKey anchorKeyFor(String key) {
+    final slot = _primarySlotForKey(key);
+    if (slot != null) {
+      return anchorKeyForComponent(slot.node);
+    }
+    return _fallbackAnchorKeys.putIfAbsent(
+      key,
+      () => GlobalKey(debugLabel: 'formio_anchor_$key'),
+    );
+  }
+
+  _NodeSlot _ensureSlotForComponent(FormioComponentSchema component) {
+    final existing = _slotByNode[component];
+    if (existing != null) return existing;
+    final seedState = component.key.isNotEmpty
+        ? stateOf(component.key).copyWith(
+            isVisible: !component.hidden,
+            isDisabled: readOnly || component.disabled,
+          )
+        : FormioFieldState(
+            isVisible: !component.hidden,
+            isDisabled: readOnly || component.disabled,
+          );
+    final synthetic = _NodeSlot(
+      structuralId: 'synthetic_${identityHashCode(component)}',
+      node: component,
+      parent: null,
+      notifier: _FieldValueNotifier(seedState),
+      isReactive: false,
+    );
+    _slotByNode[component] = synthetic;
+    return synthetic;
+  }
+
+  _NodeSlot? _primarySlotForKey(String key) {
+    final slots = _slotsByKey[key];
+    if (slots == null || slots.isEmpty) return null;
+    if (slots.length == 1) return slots.first;
+
+    for (final slot in slots) {
+      final state = slot.notifier.value;
+      if (slot.node.input && state.isVisible && state.errorText != null) {
+        return slot;
+      }
+    }
+    for (final slot in slots) {
+      if (slot.node.input &&
+          slot.notifier.value.isVisible &&
+          slot.anchorKey?.currentContext != null) {
+        return slot;
+      }
+    }
+    for (final slot in slots) {
+      if (slot.node.input && slot.notifier.value.isVisible) {
+        return slot;
+      }
+    }
+    for (final slot in slots) {
+      if (slot.node.input) {
+        return slot;
+      }
+    }
+    return slots.first;
+  }
+
+  /// Updates component [key] with [newValue], synchronizes any sibling nodes
+  /// sharing [key], recalculates dependent conditionals and calculated fields,
+  /// and triggers live validation if touched.
   void setValue(String key, Object? newValue, {bool markTouched = true}) {
     if (_disposed || readOnly) return;
-    final notifier = _fieldNotifiers.putIfAbsent(
+    final slots = _slotsByKey[key];
+    final keyNotifier = _fieldNotifiers.putIfAbsent(
       key,
-      () => ValueNotifier<FormioFieldState>(const FormioFieldState()),
+      () => _FieldValueNotifier(const FormioFieldState()),
     );
-    final current = notifier.value;
-    final nextState = current.copyWith(
-      value: newValue,
-      setValueNull: newValue == null,
-      isTouched: markTouched ? true : current.isTouched,
-      isDirty: true,
-    );
-    if (nextState == current) return;
-    notifier.value = nextState;
+
+    var anyChanged = false;
+    var hadExistingError = keyNotifier.value.errorText != null;
+
+    if (slots != null && slots.isNotEmpty) {
+      for (final slot in slots) {
+        final current = slot.notifier.value;
+        if (current.errorText != null) {
+          hadExistingError = true;
+        }
+        final next = current.copyWith(
+          value: newValue,
+          setValueNull: newValue == null,
+          isTouched: markTouched ? true : current.isTouched,
+          isDirty: true,
+        );
+        if (next != current) {
+          slot.notifier.value = next;
+          anyChanged = true;
+        }
+      }
+      if (slots.length > 1) {
+        _syncKeyAggregateState(key);
+      }
+    } else {
+      final current = keyNotifier.value;
+      final next = current.copyWith(
+        value: newValue,
+        setValueNull: newValue == null,
+        isTouched: markTouched ? true : current.isTouched,
+        isDirty: true,
+      );
+      if (next != current) {
+        keyNotifier.value = next;
+        anyChanged = true;
+      }
+    }
+
+    if (!anyChanged) return;
 
     _recomputeConditionalsAndCalculations();
 
-    if (autoValidateOnChange && (markTouched || current.errorText != null)) {
-      final component = _componentsByKey[key];
-      if (component != null) {
+    if (autoValidateOnChange &&
+        (markTouched || hadExistingError) &&
+        slots != null &&
+        slots.isNotEmpty) {
+      Map<String, Object?>? submissionSnapshot;
+      for (final slot in slots) {
+        if (!slot.node.input) continue;
+        final slotState = slot.notifier.value;
+        if (!slotState.isVisible) {
+          if (slotState.errorText != null) {
+            slot.notifier.value = slotState.copyWith(clearError: true);
+          }
+          continue;
+        }
+        if (!markTouched && slotState.errorText == null) continue;
+
         final needsData =
-            component.validation.jsonLogic != null ||
-            component.validation.customExpression != null;
+            slot.node.validation.jsonLogic != null ||
+            slot.node.validation.customExpression != null;
+        if (needsData) {
+          submissionSnapshot ??= toSubmissionMap();
+        }
         final err = _safeValidate(
-          component: component,
-          value: notifier.value.value,
-          data: needsData ? toSubmissionMap() : const <String, Object?>{},
+          component: slot.node,
+          value: slotState.value,
+          data: needsData ? submissionSnapshot! : const <String, Object?>{},
           localizations: _activeLocalizations,
         );
-        notifier.value = notifier.value.copyWith(
+        slot.notifier.value = slotState.copyWith(
           errorText: err,
           clearError: err == null,
         );
+      }
+      if (slots.length > 1) {
+        _syncKeyAggregateState(key);
       }
     }
 
@@ -213,17 +410,31 @@ class FormioController extends ChangeNotifier {
 
   /// Merges [patch] values into the form state in a single batch pass.
   void patchData(Map<String, Object?> patch) {
-    if (_disposed) return;
+    if (_disposed || patch.isEmpty) return;
     for (final entry in patch.entries) {
-      final notifier = _fieldNotifiers.putIfAbsent(
-        entry.key,
-        () => ValueNotifier<FormioFieldState>(const FormioFieldState()),
-      );
-      notifier.value = notifier.value.copyWith(
-        value: entry.value,
-        setValueNull: entry.value == null,
-        isDirty: true,
-      );
+      final slots = _slotsByKey[entry.key];
+      if (slots != null && slots.isNotEmpty) {
+        for (final slot in slots) {
+          slot.notifier.value = slot.notifier.value.copyWith(
+            value: entry.value,
+            setValueNull: entry.value == null,
+            isDirty: true,
+          );
+        }
+        if (slots.length > 1) {
+          _syncKeyAggregateState(entry.key);
+        }
+      } else {
+        final notifier = _fieldNotifiers.putIfAbsent(
+          entry.key,
+          () => _FieldValueNotifier(const FormioFieldState()),
+        );
+        notifier.value = notifier.value.copyWith(
+          value: entry.value,
+          setValueNull: entry.value == null,
+          isDirty: true,
+        );
+      }
     }
     _recomputeConditionalsAndCalculations();
     _emitDataMutation();
@@ -248,22 +459,35 @@ class FormioController extends ChangeNotifier {
   /// Builds the sanitized Form.io `submission.data` map.
   ///
   /// Hidden fields whose schema specifies `clearOnHide: true` are omitted
-  /// unless [includeHidden] is `true`.
+  /// unless [includeHidden] is `true`. When multiple input nodes share the same
+  /// `key`, the value is preserved as long as at least one bound input node is
+  /// visible or specifies `clearOnHide: false`.
   Map<String, Object?> toSubmissionMap({bool includeHidden = false}) {
     final output = <String, Object?>{};
     for (final entry in _fieldNotifiers.entries) {
-      final component = _componentsByKey[entry.key];
-      if (component != null && !component.input) {
-        continue;
+      final slots = _slotsByKey[entry.key];
+      if (slots != null && slots.isNotEmpty) {
+        var hasInputNode = false;
+        var anyInputVisible = false;
+        var anyInputPreservesOnHide = false;
+        for (final slot in slots) {
+          if (!slot.node.input) continue;
+          hasInputNode = true;
+          if (slot.notifier.value.isVisible) {
+            anyInputVisible = true;
+          }
+          if (!slot.node.clearOnHide) {
+            anyInputPreservesOnHide = true;
+          }
+        }
+        if (!hasInputNode) continue;
+        if (!includeHidden && !anyInputVisible && !anyInputPreservesOnHide) {
+          continue;
+        }
       }
-      final fieldState = entry.value.value;
-      if (!includeHidden &&
-          !fieldState.isVisible &&
-          (component?.clearOnHide ?? true)) {
-        continue;
-      }
-      if (fieldState.value != null) {
-        output[entry.key] = fieldState.value;
+      final val = entry.value.value.value;
+      if (val != null) {
+        output[entry.key] = val;
       }
     }
     return output;
@@ -275,17 +499,19 @@ class FormioController extends ChangeNotifier {
   /// Validates all currently visible components across the entire form.
   ///
   /// When [autoScrollToFirstError] is `true`, smoothly scrolls the viewport to
-  /// reveal the first invalid field.
+  /// reveal the first invalid field instance.
   FormioValidationResult validateAll({
     FormioLocalizations? localizations,
     bool autoScrollToFirstError = true,
   }) {
     final loc = localizations ?? _activeLocalizations;
     final result = _validateNodes(_schema.components, loc);
-    if (!result.isValid &&
-        autoScrollToFirstError &&
-        result.firstInvalidKey != null) {
-      unawaited(scrollToField(result.firstInvalidKey!));
+    if (!result.isValid && autoScrollToFirstError) {
+      if (result.firstInvalidComponent != null) {
+        unawaited(scrollToComponent(result.firstInvalidComponent!));
+      } else if (result.firstInvalidKey != null) {
+        unawaited(scrollToField(result.firstInvalidKey!));
+      }
     }
     return result;
   }
@@ -306,8 +532,12 @@ class FormioController extends ChangeNotifier {
     final loc = localizations ?? _activeLocalizations;
     final stepResult = _validateNodes(pages[idx].components, loc);
     if (!stepResult.isValid) {
-      if (autoScrollToFirstError && stepResult.firstInvalidKey != null) {
-        unawaited(scrollToField(stepResult.firstInvalidKey!));
+      if (autoScrollToFirstError) {
+        if (stepResult.firstInvalidComponent != null) {
+          unawaited(scrollToComponent(stepResult.firstInvalidComponent!));
+        } else if (stepResult.firstInvalidKey != null) {
+          unawaited(scrollToField(stepResult.firstInvalidKey!));
+        }
       }
       return false;
     }
@@ -343,31 +573,57 @@ class FormioController extends ChangeNotifier {
     );
     if (currentValid.isValid) {
       _wizardStepNotifier.value = stepIndex;
+    } else if (currentValid.firstInvalidComponent != null) {
+      unawaited(scrollToComponent(currentValid.firstInvalidComponent!));
     } else if (currentValid.firstInvalidKey != null) {
       unawaited(scrollToField(currentValid.firstInvalidKey!));
     }
   }
 
-  /// Smoothly scrolls the enclosing [Scrollable] to reveal component [key]
-  /// above the soft keyboard and requests input focus if applicable.
+  /// Smoothly scrolls the enclosing [Scrollable] to reveal the specific
+  /// [component] node above the soft keyboard and requests input focus if
+  /// applicable.
+  Future<void> scrollToComponent(FormioComponentSchema component) {
+    final compDelegate = revealComponentDelegate;
+    if (compDelegate != null) return compDelegate(component);
+    final keyDelegate = revealFieldDelegate;
+    if (keyDelegate != null && component.key.isNotEmpty) {
+      return keyDelegate(component.key);
+    }
+    return ensureComponentVisible(component);
+  }
+
+  /// Smoothly scrolls the enclosing [Scrollable] to reveal the primary visible
+  /// component matching [key] above the soft keyboard and requests input focus.
   ///
   /// When a mounted `FormioForm` is attached it supplies
-  /// [revealFieldDelegate], which also handles lazily built lists (where the
-  /// target is not mounted yet) and switches wizard pages when necessary.
+  /// [revealComponentDelegate] and [revealFieldDelegate], handling lazily built
+  /// lists and wizard step transitions automatically.
   Future<void> scrollToField(String key) {
-    final delegate = revealFieldDelegate;
-    if (delegate != null) return delegate(key);
+    final slot = _primarySlotForKey(key);
+    final compDelegate = revealComponentDelegate;
+    if (compDelegate != null && slot != null) {
+      return compDelegate(slot.node);
+    }
+    final keyDelegate = revealFieldDelegate;
+    if (keyDelegate != null) return keyDelegate(key);
     return ensureFieldVisible(key);
   }
 
-  /// Optional reveal strategy assigned automatically by `FormioForm` while it
-  /// is mounted. Applications normally never set this themselves.
+  /// Optional per-node reveal strategy assigned automatically by `FormioForm`
+  /// while mounted. Applications normally never set this themselves.
+  Future<void> Function(FormioComponentSchema component)?
+  revealComponentDelegate;
+
+  /// Optional key-based reveal strategy assigned automatically by `FormioForm`
+  /// while mounted. Applications normally never set this themselves.
   Future<void> Function(String key)? revealFieldDelegate;
 
-  /// Scrolls an already-mounted component [key] into view and focuses it.
-  Future<void> ensureFieldVisible(String key) async {
+  /// Scrolls an already-mounted [component] node into view and focuses it.
+  Future<void> ensureComponentVisible(FormioComponentSchema component) async {
     if (_disposed) return;
-    final anchorContext = _anchorKeys[key]?.currentContext;
+    final slot = _slotByNode[component];
+    final anchorContext = slot?.anchorKey?.currentContext;
     if (anchorContext != null && anchorContext.mounted) {
       await Scrollable.ensureVisible(
         anchorContext,
@@ -376,7 +632,30 @@ class FormioController extends ChangeNotifier {
         alignment: 0.18,
       );
     }
-    final focusNode = _focusNodes[key];
+    final focusNode = slot?.focusNode;
+    if (focusNode != null && focusNode.canRequestFocus) {
+      focusNode.requestFocus();
+    }
+  }
+
+  /// Scrolls an already-mounted primary component matching [key] into view and
+  /// focuses it.
+  Future<void> ensureFieldVisible(String key) async {
+    if (_disposed) return;
+    final slot = _primarySlotForKey(key);
+    if (slot != null) {
+      return ensureComponentVisible(slot.node);
+    }
+    final anchorContext = _fallbackAnchorKeys[key]?.currentContext;
+    if (anchorContext != null && anchorContext.mounted) {
+      await Scrollable.ensureVisible(
+        anchorContext,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        alignment: 0.18,
+      );
+    }
+    final focusNode = _fallbackFocusNodes[key];
     if (focusNode != null && focusNode.canRequestFocus) {
       focusNode.requestFocus();
     }
@@ -388,46 +667,70 @@ class FormioController extends ChangeNotifier {
   ) {
     final data = toSubmissionMap();
     final errors = <String, String>{};
+    final multiSlotKeysToSync = <String>{};
     String? firstInvalidKey;
+    FormioComponentSchema? firstInvalidComponent;
 
     void walk(
       List<FormioComponentSchema> items, {
       required bool parentVisible,
     }) {
       for (final node in items) {
-        final nodeVisible =
-            parentVisible &&
-            !node.hidden &&
+        final slot = _slotByNode[node];
+        final isSlotVisible =
+            slot?.notifier.value.isVisible ??
             (_fieldNotifiers[node.key]?.value.isVisible ?? true);
-        if (!nodeVisible) continue;
+        final nodeVisible = parentVisible && !node.hidden && isSlotVisible;
+
+        if (!nodeVisible) {
+          if (slot != null && slot.notifier.value.errorText != null) {
+            slot.notifier.value = slot.notifier.value.copyWith(
+              clearError: true,
+            );
+            if ((_slotsByKey[node.key]?.length ?? 0) > 1) {
+              multiSlotKeysToSync.add(node.key);
+            }
+          }
+          continue;
+        }
 
         if (node.input && node.key.isNotEmpty) {
-          final notifier = _fieldNotifiers.putIfAbsent(
-            node.key,
-            () => ValueNotifier<FormioFieldState>(const FormioFieldState()),
-          );
+          final targetNotifier =
+              slot?.notifier ??
+              _fieldNotifiers.putIfAbsent(
+                node.key,
+                () => _FieldValueNotifier(const FormioFieldState()),
+              );
+          final currentValue = targetNotifier.value.value;
+
           var err = _safeValidate(
             component: node,
-            value: notifier.value.value,
+            value: currentValue,
             data: data,
             localizations: localizations,
           );
           if (err == null && node.isRepeatingGrid) {
             err = _validateRepeatingGridRows(
               node,
-              notifier.value.value,
+              currentValue,
               data,
               localizations,
             );
           }
-          notifier.value = notifier.value.copyWith(
+          targetNotifier.value = targetNotifier.value.copyWith(
             isTouched: true,
             errorText: err,
             clearError: err == null,
           );
+          if ((_slotsByKey[node.key]?.length ?? 0) > 1) {
+            multiSlotKeysToSync.add(node.key);
+          }
           if (err != null) {
-            errors[node.key] = err;
-            firstInvalidKey ??= node.key;
+            errors.putIfAbsent(node.key, () => err!);
+            if (firstInvalidComponent == null) {
+              firstInvalidComponent = node;
+              firstInvalidKey = node.key;
+            }
           }
         }
 
@@ -448,11 +751,16 @@ class FormioController extends ChangeNotifier {
     }
 
     walk(nodes, parentVisible: true);
+    for (final key in multiSlotKeysToSync) {
+      _syncKeyAggregateState(key);
+    }
+
     return FormioValidationResult(
       isValid: errors.isEmpty,
       isEmpty: !_mapHasMeaningfulData(data),
       fieldErrors: Map<String, String>.unmodifiable(errors),
       firstInvalidKey: firstInvalidKey,
+      firstInvalidComponent: firstInvalidComponent,
     );
   }
 
@@ -483,89 +791,359 @@ class FormioController extends ChangeNotifier {
   }
 
   void _hydrateSchema(Map<String, Object?> seedData) {
-    _componentsByKey.clear();
-    _allNodes.clear();
-    _reactiveNodes.clear();
-    _parentKeyOf.clear();
+    final previousSlotsByStructuralId = <String, _NodeSlot>{
+      for (final slot in _slotByNode.values) slot.structuralId: slot,
+    };
+    final previousAllSlots = _slotByNode.values.toList(growable: false);
 
-    void indexNodes(
-      List<FormioComponentSchema> nodes, {
-      required String? parentKey,
-      required bool cascadeVisibility,
-    }) {
+    _slotByNode.clear();
+    _slotsByKey.clear();
+    _componentsByKey.clear();
+    _reactiveSlots.clear();
+
+    final keyCounts = <String, int>{};
+    final firstNodeWithDefaultByKey = <String, FormioComponentSchema>{};
+    final primaryNodeByKey = <String, FormioComponentSchema>{};
+
+    void scanSchema(List<FormioComponentSchema> nodes) {
       for (final node in nodes) {
-        _allNodes.add(node);
         if (node.key.isNotEmpty) {
-          _componentsByKey[node.key] = node;
-          if (parentKey != null && parentKey != node.key) {
-            _parentKeyOf[node.key] = parentKey;
+          keyCounts[node.key] = (keyCounts[node.key] ?? 0) + 1;
+          final existingPrimary = primaryNodeByKey[node.key];
+          if (existingPrimary == null ||
+              (!existingPrimary.input && node.input)) {
+            primaryNodeByKey[node.key] = node;
+          }
+          if (node.defaultValue != null &&
+              (!firstNodeWithDefaultByKey.containsKey(node.key) ||
+                  (!firstNodeWithDefaultByKey[node.key]!.input &&
+                      node.input))) {
+            firstNodeWithDefaultByKey[node.key] = node;
           }
         }
-        final hasCondition = node.conditional.hasCondition;
-        if (node.key.isNotEmpty &&
-            (hasCondition ||
-                node.calculateValue != null ||
-                cascadeVisibility)) {
-          _reactiveNodes.add(node);
-        }
-        final initialValue = seedData.containsKey(node.key)
-            ? _normalizeSeedValue(node, seedData[node.key])
-            : _defaultValueFor(node);
-
-        final existing = _fieldNotifiers[node.key];
-        final freshState = FormioFieldState(
-          value: initialValue,
-          isVisible: !node.hidden,
-          isDisabled: readOnly || node.disabled,
-          remoteOptions: existing?.value.remoteOptions,
-        );
-        if (existing != null) {
-          existing.value = freshState;
-        } else if (node.key.isNotEmpty) {
-          _fieldNotifiers[node.key] = ValueNotifier<FormioFieldState>(
-            freshState,
-          );
-        }
-
-        if (node.type == 'select' &&
-            node.dataSrc == 'url' &&
-            node.dataUrl != null &&
-            networkAdapter != null) {
-          unawaited(_fetchRemoteOptions(node));
-        }
-
         if (!node.isRepeatingGrid) {
-          final childParent = node.key.isNotEmpty ? node.key : parentKey;
-          final childCascade = cascadeVisibility || hasCondition || node.hidden;
-          void visit(List<FormioComponentSchema> children) => indexNodes(
-            children,
-            parentKey: childParent,
-            cascadeVisibility: childCascade,
-          );
-          if (node.components.isNotEmpty) visit(node.components);
+          if (node.components.isNotEmpty) scanSchema(node.components);
           for (final col in node.columns) {
-            visit(col.components);
+            scanSchema(col.components);
           }
           for (final row in node.tableRows) {
             for (final cell in row) {
-              visit(cell);
+              scanSchema(cell);
             }
           }
         }
       }
     }
 
-    indexNodes(_schema.components, parentKey: null, cascadeVisibility: false);
+    scanSchema(_schema.components);
+
+    final initialValuesByKey = <String, Object?>{};
+    for (final entry in primaryNodeByKey.entries) {
+      final key = entry.key;
+      final primaryNode = entry.value;
+      if (seedData.containsKey(key)) {
+        initialValuesByKey[key] = _normalizeSeedValue(
+          primaryNode,
+          seedData[key],
+        );
+      } else {
+        final defaultBearer = firstNodeWithDefaultByKey[key] ?? primaryNode;
+        initialValuesByKey[key] = _defaultValueFor(defaultBearer);
+      }
+      _componentsByKey[key] = primaryNode;
+    }
+
+    final retainedNotifiers = <_FieldValueNotifier>{};
+    final retainedFocusNodes = <FocusNode>{};
+    final remoteFetchGroups = <String, List<_NodeSlot>>{};
+
+    void indexNodes(
+      List<FormioComponentSchema> nodes, {
+      required String pathPrefix,
+      required _NodeSlot? parentSlot,
+      required bool cascadeVisibility,
+    }) {
+      for (var i = 0; i < nodes.length; i++) {
+        final node = nodes[i];
+        final nodePath = '$pathPrefix/$i';
+        final structuralId = '$nodePath\u0000${node.type}\u0000${node.key}';
+        final prevSlot = previousSlotsByStructuralId.remove(structuralId);
+
+        final hasCondition = node.conditional.hasCondition;
+        final isReactive =
+            hasCondition || node.calculateValue != null || cascadeVisibility;
+        final isSharedKey = (keyCounts[node.key] ?? 0) > 1;
+        final initialValue = node.key.isNotEmpty
+            ? initialValuesByKey[node.key]
+            : _defaultValueFor(node);
+
+        final existingKeyNotifier = node.key.isNotEmpty
+            ? _fieldNotifiers[node.key]
+            : null;
+        final preservedRemoteOptions =
+            prevSlot?.notifier.value.remoteOptions ??
+            (!isSharedKey ? existingKeyNotifier?.value.remoteOptions : null);
+
+        final freshState = FormioFieldState(
+          value: initialValue,
+          isVisible: !node.hidden,
+          isDisabled: readOnly || node.disabled,
+          remoteOptions: preservedRemoteOptions,
+        );
+
+        _FieldValueNotifier slotNotifier;
+        if (!isSharedKey && node.key.isNotEmpty) {
+          slotNotifier = existingKeyNotifier ?? _FieldValueNotifier(freshState);
+          slotNotifier.value = freshState;
+          _fieldNotifiers[node.key] = slotNotifier;
+          retainedNotifiers.add(slotNotifier);
+        } else {
+          if (node.key.isNotEmpty) {
+            final aggNotifier =
+                existingKeyNotifier ?? _FieldValueNotifier(freshState);
+            _fieldNotifiers[node.key] = aggNotifier;
+            retainedNotifiers.add(aggNotifier);
+          }
+          final canReusePrevNotifier =
+              prevSlot != null &&
+              (node.key.isEmpty ||
+                  !identical(prevSlot.notifier, _fieldNotifiers[node.key])) &&
+              !retainedNotifiers.contains(prevSlot.notifier);
+          if (canReusePrevNotifier) {
+            slotNotifier = prevSlot.notifier..value = freshState;
+          } else {
+            slotNotifier = _FieldValueNotifier(freshState);
+          }
+          retainedNotifiers.add(slotNotifier);
+        }
+
+        final slot = _NodeSlot(
+          structuralId: structuralId,
+          node: node,
+          parent: parentSlot,
+          notifier: slotNotifier,
+          isReactive: isReactive,
+        );
+
+        if (prevSlot != null) {
+          if (prevSlot.focusNode != null &&
+              !retainedFocusNodes.contains(prevSlot.focusNode)) {
+            slot.focusNode = prevSlot.focusNode;
+            retainedFocusNodes.add(prevSlot.focusNode!);
+          }
+          slot.anchorKey = prevSlot.anchorKey;
+        }
+
+        _slotByNode[node] = slot;
+        if (node.key.isNotEmpty) {
+          (_slotsByKey[node.key] ??= <_NodeSlot>[]).add(slot);
+        }
+        if (isReactive) {
+          _reactiveSlots.add(slot);
+        }
+
+        if (node.type == 'select' &&
+            node.dataSrc == 'url' &&
+            node.dataUrl != null &&
+            networkAdapter != null) {
+          final sig =
+              '${node.dataUrl!}\u0000${node.selectValuesPath ?? ''}\u0000'
+              '${node.valueProperty}\u0000${node.labelProperty}\u0000'
+              '${node.itemTemplate ?? ''}';
+          (remoteFetchGroups[sig] ??= <_NodeSlot>[]).add(slot);
+        }
+
+        if (!node.isRepeatingGrid) {
+          final childCascade = cascadeVisibility || hasCondition || node.hidden;
+          if (node.components.isNotEmpty) {
+            indexNodes(
+              node.components,
+              pathPrefix: '$nodePath/c',
+              parentSlot: slot,
+              cascadeVisibility: childCascade,
+            );
+          }
+          for (var colIdx = 0; colIdx < node.columns.length; colIdx++) {
+            indexNodes(
+              node.columns[colIdx].components,
+              pathPrefix: '$nodePath/col$colIdx',
+              parentSlot: slot,
+              cascadeVisibility: childCascade,
+            );
+          }
+          for (var rIdx = 0; rIdx < node.tableRows.length; rIdx++) {
+            final row = node.tableRows[rIdx];
+            for (var cIdx = 0; cIdx < row.length; cIdx++) {
+              indexNodes(
+                row[cIdx],
+                pathPrefix: '$nodePath/t$rIdx.$cIdx',
+                parentSlot: slot,
+                cascadeVisibility: childCascade,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    indexNodes(
+      _schema.components,
+      pathPrefix: 'r',
+      parentSlot: null,
+      cascadeVisibility: false,
+    );
 
     for (final extraEntry in seedData.entries) {
-      if (!_fieldNotifiers.containsKey(extraEntry.key)) {
-        _fieldNotifiers[extraEntry.key] = ValueNotifier<FormioFieldState>(
-          FormioFieldState(value: extraEntry.value),
-        );
+      if (!primaryNodeByKey.containsKey(extraEntry.key)) {
+        final existing = _fieldNotifiers[extraEntry.key];
+        final extraState = FormioFieldState(value: extraEntry.value);
+        if (existing != null) {
+          existing.value = extraState;
+          retainedNotifiers.add(existing);
+        } else {
+          final created = _FieldValueNotifier(extraState);
+          _fieldNotifiers[extraEntry.key] = created;
+          retainedNotifiers.add(created);
+        }
+      }
+    }
+
+    final staleKeys = <String>[];
+    _fieldNotifiers.forEach((key, notifier) {
+      if (!retainedNotifiers.contains(notifier)) {
+        if (notifier.hasActiveListeners) {
+          notifier.value = const FormioFieldState(isVisible: false);
+          retainedNotifiers.add(notifier);
+        } else {
+          staleKeys.add(key);
+        }
+      }
+    });
+    for (final staleKey in staleKeys) {
+      final removed = _fieldNotifiers.remove(staleKey);
+      if (removed != null) {
+        _pendingNotifiersToDispose.add(removed);
+      }
+    }
+
+    for (final oldSlot in previousAllSlots) {
+      if (!retainedNotifiers.contains(oldSlot.notifier)) {
+        _pendingNotifiersToDispose.add(oldSlot.notifier);
+      }
+      if (oldSlot.focusNode != null &&
+          !retainedFocusNodes.contains(oldSlot.focusNode)) {
+        _pendingFocusNodesToDispose.add(oldSlot.focusNode!);
+      }
+    }
+    _scheduleRetiredResourceCleanup();
+
+    for (final entry in _slotsByKey.entries) {
+      if (entry.value.length > 1) {
+        _syncKeyAggregateState(entry.key);
       }
     }
 
     _recomputeConditionalsAndCalculations();
+
+    for (final group in remoteFetchGroups.values) {
+      unawaited(_fetchRemoteOptionsForSlots(group));
+    }
+  }
+
+  void _scheduleRetiredResourceCleanup() {
+    if (_disposed ||
+        _retirementScheduled ||
+        (_pendingNotifiersToDispose.isEmpty &&
+            _pendingFocusNodesToDispose.isEmpty)) {
+      return;
+    }
+    try {
+      final scheduler = SchedulerBinding.instance;
+      _retirementScheduled = true;
+      scheduler.addPostFrameCallback((_) {
+        _retirementScheduled = false;
+        if (_disposed) return;
+        _flushRetiredResources();
+      });
+    } on Object {
+      _retirementScheduled = false;
+      _flushRetiredResources();
+    }
+  }
+
+  void _flushRetiredResources() {
+    for (final notifier in _pendingNotifiersToDispose) {
+      notifier.dispose();
+    }
+    _pendingNotifiersToDispose.clear();
+    for (final focusNode in _pendingFocusNodesToDispose) {
+      focusNode.dispose();
+    }
+    _pendingFocusNodesToDispose.clear();
+  }
+
+  void _syncKeyAggregateState(String key) {
+    final slots = _slotsByKey[key];
+    final aggNotifier = _fieldNotifiers[key];
+    if (slots == null || slots.isEmpty || aggNotifier == null) return;
+    if (slots.length == 1) {
+      if (!identical(aggNotifier, slots.first.notifier)) {
+        aggNotifier.value = slots.first.notifier.value;
+      }
+      return;
+    }
+
+    final inputSlots = slots.where((s) => s.node.input).toList(growable: false);
+    final relevant = inputSlots.isNotEmpty ? inputSlots : slots;
+
+    final sharedValue = relevant.first.notifier.value.value;
+    var anyVisible = false;
+    var allVisibleDisabled = true;
+    var allSlotsDisabled = true;
+    var anyTouched = false;
+    var anyDirty = false;
+    var anyLoadingOptions = false;
+    String? firstVisibleError;
+    List<FormioSelectOption>? resolvedRemoteOptions;
+
+    for (final slot in relevant) {
+      final st = slot.notifier.value;
+      if (!st.isDisabled) {
+        allSlotsDisabled = false;
+      }
+      if (st.isTouched) anyTouched = true;
+      if (st.isDirty) anyDirty = true;
+      if (st.isVisible) {
+        anyVisible = true;
+        if (!st.isDisabled) {
+          allVisibleDisabled = false;
+        }
+        firstVisibleError ??= st.errorText;
+        if (st.isLoadingOptions) anyLoadingOptions = true;
+        resolvedRemoteOptions ??= st.remoteOptions;
+      }
+    }
+    if (!anyVisible) {
+      for (final slot in relevant) {
+        final st = slot.notifier.value;
+        if (st.isLoadingOptions) anyLoadingOptions = true;
+        resolvedRemoteOptions ??= st.remoteOptions;
+      }
+    }
+
+    final aggregated = FormioFieldState(
+      value: sharedValue,
+      errorText: firstVisibleError,
+      isVisible: anyVisible,
+      isDisabled: anyVisible ? allVisibleDisabled : allSlotsDisabled,
+      isTouched: anyTouched,
+      isDirty: anyDirty,
+      isLoadingOptions: anyLoadingOptions,
+      remoteOptions: resolvedRemoteOptions,
+    );
+    if (aggNotifier.value != aggregated) {
+      aggNotifier.value = aggregated;
+    }
   }
 
   Object? _normalizeSeedValue(FormioComponentSchema node, Object? raw) {
@@ -613,33 +1191,34 @@ class FormioController extends ChangeNotifier {
   }
 
   void _recomputeConditionalsAndCalculations() {
-    if (_reactiveNodes.isEmpty) return;
+    if (_reactiveSlots.isEmpty) return;
     const maxPasses = 4;
+    final multiSlotKeysToSync = <String>{};
+
     for (var pass = 0; pass < maxPasses; pass++) {
       var anyMutated = false;
+      multiSlotKeysToSync.clear();
       final snapshot = toSubmissionMap();
       Map<String, Object?>? calcData;
 
-      for (final node in _reactiveNodes) {
-        final notifier = _fieldNotifiers[node.key];
-        if (notifier == null) continue;
-        final current = notifier.value;
-
-        final parentKey = _parentKeyOf[node.key];
+      for (final slot in _reactiveSlots) {
+        final node = slot.node;
+        final current = slot.notifier.value;
         final parentVisible =
-            parentKey == null ||
-            (_fieldNotifiers[parentKey]?.value.isVisible ?? true);
+            slot.parent == null || slot.parent!.notifier.value.isVisible;
         final nextVisible =
             parentVisible &&
             !node.hidden &&
             _safeVisibility(node.conditional, snapshot);
         var nextValue = current.value;
+        var valueComputed = false;
 
         if (nextVisible && node.calculateValue != null) {
           calcData ??= _numericTypedData(snapshot);
           final computed = _safeCalculation(node.calculateValue!, calcData);
           if (computed != null) {
             nextValue = _quantizeCalculatedValue(node, computed);
+            valueComputed = true;
           }
         }
 
@@ -647,11 +1226,32 @@ class FormioController extends ChangeNotifier {
           isVisible: nextVisible,
           value: nextValue,
           setValueNull: nextValue == null && current.value != null,
+          clearError: !nextVisible && current.errorText != null,
         );
         if (updated != current) {
-          notifier.value = updated;
+          slot.notifier.value = updated;
           anyMutated = true;
+
+          if (node.key.isNotEmpty) {
+            final siblings = _slotsByKey[node.key];
+            if (siblings != null && siblings.length > 1) {
+              if (valueComputed) {
+                for (final sibling in siblings) {
+                  if (identical(sibling, slot)) continue;
+                  sibling.notifier.value = sibling.notifier.value.copyWith(
+                    value: nextValue,
+                    setValueNull: nextValue == null,
+                  );
+                }
+              }
+              multiSlotKeysToSync.add(node.key);
+            }
+          }
         }
+      }
+
+      for (final key in multiSlotKeysToSync) {
+        _syncKeyAggregateState(key);
       }
 
       if (!anyMutated) break;
@@ -794,31 +1394,50 @@ class FormioController extends ChangeNotifier {
     return decimal.format(decimalDigits: digits);
   }
 
-  Future<void> _fetchRemoteOptions(FormioComponentSchema node) async {
+  Future<void> _fetchRemoteOptionsForSlots(List<_NodeSlot> targetSlots) async {
     final adapter = networkAdapter;
-    final url = node.dataUrl;
-    if (adapter == null || url == null || _disposed) return;
+    if (adapter == null || targetSlots.isEmpty || _disposed) return;
+    final representative = targetSlots.first.node;
+    final url = representative.dataUrl;
+    if (url == null) return;
 
-    final notifier = _fieldNotifiers[node.key];
-    if (notifier == null) return;
-    final requestId = (_remoteRequestIds[node.key] ?? 0) + 1;
-    _remoteRequestIds[node.key] = requestId;
-    bool isStale() => _disposed || _remoteRequestIds[node.key] != requestId;
-    notifier.value = notifier.value.copyWith(isLoadingOptions: true);
+    final expectedRequestIds = <_NodeSlot, int>{};
+    final multiSlotKeysToSync = <String>{};
+
+    for (final slot in targetSlots) {
+      final nextId = slot.remoteRequestId + 1;
+      slot.remoteRequestId = nextId;
+      expectedRequestIds[slot] = nextId;
+      slot.notifier.value = slot.notifier.value.copyWith(
+        isLoadingOptions: true,
+      );
+      if (slot.node.key.isNotEmpty &&
+          (_slotsByKey[slot.node.key]?.length ?? 0) > 1) {
+        multiSlotKeysToSync.add(slot.node.key);
+      }
+    }
+    for (final key in multiSlotKeysToSync) {
+      _syncKeyAggregateState(key);
+    }
+
+    bool isSlotActive(_NodeSlot slot) =>
+        !_disposed &&
+        identical(_slotByNode[slot.node], slot) &&
+        slot.remoteRequestId == expectedRequestIds[slot];
 
     try {
       final payload = await adapter.fetchJson(
         url: url,
-        component: node,
+        component: representative,
         headers: networkHeaders,
       );
-      if (isStale()) return;
+      if (_disposed) return;
 
       Object? rawArray = payload;
-      if (node.selectValuesPath != null && payload is Map) {
+      if (representative.selectValuesPath != null && payload is Map) {
         rawArray = JsonLogicEvaluator.lookupPath(
           payload,
-          node.selectValuesPath!,
+          representative.selectValuesPath!,
         );
       } else if (payload is Map && payload['value'] is List) {
         rawArray = payload['value'];
@@ -833,16 +1452,16 @@ class FormioController extends ChangeNotifier {
             final map = item.map(
               (k, v) => MapEntry<String, Object?>(k.toString(), v),
             );
-            final label = node.itemTemplate != null
+            final label = representative.itemTemplate != null
                 ? FormioExpressionEvaluator.interpolateTemplate(
-                    node.itemTemplate!,
+                    representative.itemTemplate!,
                     <String, Object?>{'item': map},
                   )
                 : null;
             final parsed = FormioSelectOption.fromJson(
               map,
-              valueProperty: node.valueProperty,
-              labelProperty: node.labelProperty,
+              valueProperty: representative.valueProperty,
+              labelProperty: representative.labelProperty,
             );
             options.add(
               (label != null && label.isNotEmpty)
@@ -857,13 +1476,38 @@ class FormioController extends ChangeNotifier {
           }
         }
       }
-      notifier.value = notifier.value.copyWith(
-        isLoadingOptions: false,
-        remoteOptions: List<FormioSelectOption>.unmodifiable(options),
-      );
+
+      final immutableOptions = List<FormioSelectOption>.unmodifiable(options);
+      multiSlotKeysToSync.clear();
+      for (final slot in targetSlots) {
+        if (!isSlotActive(slot)) continue;
+        slot.notifier.value = slot.notifier.value.copyWith(
+          isLoadingOptions: false,
+          remoteOptions: immutableOptions,
+        );
+        if (slot.node.key.isNotEmpty &&
+            (_slotsByKey[slot.node.key]?.length ?? 0) > 1) {
+          multiSlotKeysToSync.add(slot.node.key);
+        }
+      }
+      for (final key in multiSlotKeysToSync) {
+        _syncKeyAggregateState(key);
+      }
     } catch (_) {
-      if (!isStale()) {
-        notifier.value = notifier.value.copyWith(isLoadingOptions: false);
+      if (_disposed) return;
+      multiSlotKeysToSync.clear();
+      for (final slot in targetSlots) {
+        if (!isSlotActive(slot)) continue;
+        slot.notifier.value = slot.notifier.value.copyWith(
+          isLoadingOptions: false,
+        );
+        if (slot.node.key.isNotEmpty &&
+            (_slotsByKey[slot.node.key]?.length ?? 0) > 1) {
+          multiSlotKeysToSync.add(slot.node.key);
+        }
+      }
+      for (final key in multiSlotKeysToSync) {
+        _syncKeyAggregateState(key);
       }
     }
   }
@@ -907,15 +1551,53 @@ class FormioController extends ChangeNotifier {
     _disposed = true;
     _draftTimer?.cancel();
     _draftTimer = null;
+
+    final disposedNotifiers = Set<_FieldValueNotifier>.identity();
+    for (final notifier in _pendingNotifiersToDispose) {
+      if (disposedNotifiers.add(notifier)) {
+        notifier.dispose();
+      }
+    }
+    _pendingNotifiersToDispose.clear();
+
     for (final notifier in _fieldNotifiers.values) {
-      notifier.dispose();
+      if (disposedNotifiers.add(notifier)) {
+        notifier.dispose();
+      }
     }
     _fieldNotifiers.clear();
-    for (final node in _focusNodes.values) {
-      node.dispose();
+
+    final disposedFocusNodes = Set<FocusNode>.identity();
+    for (final focusNode in _pendingFocusNodesToDispose) {
+      if (disposedFocusNodes.add(focusNode)) {
+        focusNode.dispose();
+      }
     }
-    _focusNodes.clear();
-    _anchorKeys.clear();
+    _pendingFocusNodesToDispose.clear();
+
+    for (final slot in _slotByNode.values) {
+      if (disposedNotifiers.add(slot.notifier)) {
+        slot.notifier.dispose();
+      }
+      if (slot.focusNode != null && disposedFocusNodes.add(slot.focusNode!)) {
+        slot.focusNode!.dispose();
+      }
+      slot.focusNode = null;
+      slot.anchorKey = null;
+    }
+    _slotByNode.clear();
+    _slotsByKey.clear();
+    _componentsByKey.clear();
+    _reactiveSlots.clear();
+
+    for (final focusNode in _fallbackFocusNodes.values) {
+      if (disposedFocusNodes.add(focusNode)) {
+        focusNode.dispose();
+      }
+    }
+    _fallbackFocusNodes.clear();
+    _fallbackAnchorKeys.clear();
+
     _wizardStepNotifier.dispose();
     unawaited(_customEventController.close());
     super.dispose();

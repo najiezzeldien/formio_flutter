@@ -33,6 +33,7 @@ class FormioSubmissionViewer extends StatelessWidget {
     this.hiddenSystemKeys = const <String>{'submit', 'metadata'},
     this.hideEmptyFields = true,
     this.respectConditionals = true,
+    this.deduplicateKeys = true,
     this.showCurrencyInWords = false,
     this.padding = EdgeInsets.zero,
     this.optionOverrides = const <String, List<FormioSelectOption>>{},
@@ -52,6 +53,7 @@ class FormioSubmissionViewer extends StatelessWidget {
     Set<String> hiddenSystemKeys = const <String>{'submit', 'metadata'},
     bool hideEmptyFields = true,
     bool respectConditionals = true,
+    bool deduplicateKeys = true,
     bool showCurrencyInWords = false,
     EdgeInsetsGeometry padding = EdgeInsets.zero,
     Map<String, List<FormioSelectOption>> optionOverrides =
@@ -90,6 +92,7 @@ class FormioSubmissionViewer extends StatelessWidget {
       hiddenSystemKeys: hiddenSystemKeys,
       hideEmptyFields: hideEmptyFields,
       respectConditionals: respectConditionals,
+      deduplicateKeys: deduplicateKeys,
       showCurrencyInWords: showCurrencyInWords,
       padding: padding,
       optionOverrides: optionOverrides,
@@ -119,6 +122,11 @@ class FormioSubmissionViewer extends StatelessWidget {
   /// Whether components whose Form.io `conditional` evaluates to `false`
   /// against [data] are suppressed from the read-only display.
   final bool respectConditionals;
+
+  /// Whether duplicate visible schema components bound to the same submission
+  /// `key` are deduplicated so the same value is not repeated twice in
+  /// read-only summaries.
+  final bool deduplicateKeys;
 
   /// Whether `currency` fields automatically display a localized Arabic/English
   /// amount-in-words subtitle ([FormioTafqeet]) beneath the numeric amount.
@@ -171,7 +179,13 @@ class FormioSubmissionViewer extends StatelessWidget {
     final header = headerBuilder?.call(context);
     final footer = footerBuilder?.call(context);
     final entries = schema != null && schema!.components.isNotEmpty
-        ? _buildSchemaDrivenWidgets(context, schema!.components, loc, evaluator)
+        ? _buildSchemaDrivenWidgets(
+            context,
+            schema!.components,
+            loc,
+            evaluator,
+            <String>{},
+          )
         : _buildFallbackWidgets(context, data, loc);
 
     if (entries.isEmpty && header == null && footer == null) {
@@ -230,6 +244,7 @@ class FormioSubmissionViewer extends StatelessWidget {
     List<FormioComponentSchema> nodes,
     FormioLocalizations loc,
     FormioExpressionEvaluator evaluator,
+    Set<String> renderedInputKeys,
   ) {
     final widgets = <Widget>[];
     final formTheme = FormioTheme.of(context);
@@ -251,6 +266,7 @@ class FormioSubmissionViewer extends StatelessWidget {
           node.components,
           loc,
           evaluator,
+          renderedInputKeys,
         );
         if (inner.isEmpty) continue;
         widgets.add(
@@ -294,7 +310,13 @@ class FormioSubmissionViewer extends StatelessWidget {
       if (node.type == 'columns') {
         for (final col in node.columns) {
           widgets.addAll(
-            _buildSchemaDrivenWidgets(context, col.components, loc, evaluator),
+            _buildSchemaDrivenWidgets(
+              context,
+              col.components,
+              loc,
+              evaluator,
+              renderedInputKeys,
+            ),
           );
         }
         continue;
@@ -304,7 +326,13 @@ class FormioSubmissionViewer extends StatelessWidget {
         for (final row in node.tableRows) {
           for (final cell in row) {
             widgets.addAll(
-              _buildSchemaDrivenWidgets(context, cell, loc, evaluator),
+              _buildSchemaDrivenWidgets(
+                context,
+                cell,
+                loc,
+                evaluator,
+                renderedInputKeys,
+              ),
             );
           }
         }
@@ -312,16 +340,29 @@ class FormioSubmissionViewer extends StatelessWidget {
       }
 
       if (node.isRepeatingGrid) {
+        if (deduplicateKeys &&
+            node.key.isNotEmpty &&
+            renderedInputKeys.contains(node.key)) {
+          continue;
+        }
         final rawRows = data[node.key];
         if (rawRows is! List || rawRows.isEmpty) continue;
         final summary = _buildGridSummary(context, node, rawRows, loc);
         if (summary != null) {
+          if (deduplicateKeys && node.key.isNotEmpty) {
+            renderedInputKeys.add(node.key);
+          }
           widgets.add(summary);
         }
         continue;
       }
 
       if (!node.input) continue;
+      if (deduplicateKeys &&
+          node.key.isNotEmpty &&
+          renderedInputKeys.contains(node.key)) {
+        continue;
+      }
 
       final rawValue = data[node.key];
       final formatted = _formatSchemaValue(node, rawValue, loc);
@@ -341,6 +382,9 @@ class FormioSubmissionViewer extends StatelessWidget {
       );
       if (fieldFilter != null && !fieldFilter!(descriptor)) continue;
 
+      if (deduplicateKeys && node.key.isNotEmpty) {
+        renderedInputKeys.add(node.key);
+      }
       widgets.add(_renderFieldRow(context, descriptor));
     }
 
@@ -381,8 +425,14 @@ class FormioSubmissionViewer extends StatelessWidget {
         (k, v) => MapEntry<String, Object?>(k.toString(), v),
       );
       final cellRows = <Widget>[];
+      final renderedCellKeys = <String>{};
       for (final child in grid.components) {
         if (!child.input) continue;
+        if (deduplicateKeys &&
+            child.key.isNotEmpty &&
+            renderedCellKeys.contains(child.key)) {
+          continue;
+        }
         final rawCell = rowMap[child.key];
         final val = _formatSchemaValue(child, rawCell, loc);
         if (hideEmptyFields && val.isEmpty) continue;
@@ -398,6 +448,9 @@ class FormioSubmissionViewer extends StatelessWidget {
           amountInWords: _resolveAmountInWords(child, rawCell, loc),
         );
         if (fieldFilter != null && !fieldFilter!(descriptor)) continue;
+        if (deduplicateKeys && child.key.isNotEmpty) {
+          renderedCellKeys.add(child.key);
+        }
         cellRows.add(_renderFieldRow(context, descriptor));
       }
       if (cellRows.isEmpty) continue;

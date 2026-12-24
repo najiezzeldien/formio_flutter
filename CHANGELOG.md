@@ -2,6 +2,12 @@
 
 All notable changes to `formio_kit` are documented in this file.
 
+## 1.0.2
+
+* **Per-node widget identity & shared-key synchronization:** decoupled widget-tree node identity (`nodeListenable`, `nodeStateOf`, `anchorKeyForComponent`, `focusNodeForComponent`, `scrollToComponent`, `ensureComponentVisible`) from shared `submission.data[key]` binding in `FormioController` and `FormioForm`. Enterprise Form.io schemas that reuse the same `key` across multiple visible inputs, summary headers, conditional branches, or default layout containers (`panel`, `columns`, `table`, `fieldset`, `well`) now render with zero `GlobalKey`, `FocusNode`, or parent-visibility collisions while keeping two-way values synchronized in `O(1)`.
+* **Smart conditional `clearOnHide` & exact error reveal:** `toSubmissionMap()` preserves shared-key values whenever at least one bound input node remains visible, `FormioValidationResult.firstInvalidComponent` identifies the exact failing schema node so lazy `ListView`/`SliverList` scrolling and multi-step wizards jump directly to the visible invalid widget instance, and identical remote `select` endpoints (`dataSrc: 'url'`) deduplicate concurrent hydration fetches.
+* **Leak-free schema transitions & read-only deduplication:** `updateSchema` and `reset` preserve active notifiers/focus nodes across relocalization via structural path matching while retiring removed resources safely post-frame, and `FormioSubmissionViewer` deduplicates repeated visible schema keys (`deduplicateKeys = true`).
+
 ## 1.0.1
 
 * **Repository & metadata:** updated canonical GitHub repository, homepage, issue tracker, and security advisory URLs to `https://github.com/najiezzeldien/formio_kit`.
