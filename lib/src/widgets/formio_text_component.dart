@@ -114,56 +114,71 @@ class _FormioTextComponentState extends State<FormioTextComponent> {
     return FormioFieldChrome(
       component: comp,
       errorText: ctx.fieldState.errorText,
-      child: TextField(
-        controller: _textController,
-        focusNode: _effectiveFocusNode,
-        enabled: !ctx.isReadOnly,
-        readOnly: ctx.isReadOnly,
-        obscureText: isPassword && _obscurePassword,
-        keyboardType: keyboardType,
-        autofillHints: ctx.isReadOnly ? null : autofillHints,
-        autocorrect: !isMachineValue,
-        enableSuggestions: !isMachineValue,
-        onTapOutside: (_) => _effectiveFocusNode.unfocus(),
-        textInputAction: isMultiline
-            ? TextInputAction.newline
-            : TextInputAction.next,
-        minLines: isMultiline ? comp.rowsCount : 1,
-        maxLines: isMultiline ? comp.rowsCount + 3 : 1,
-        inputFormatters: formatters,
-        decoration: ctx.theme.buildInputDecoration(
-          context,
-          hintText: comp.placeholder,
-          prefixText: comp.prefix,
-          suffixText: comp.suffix,
-          hasError: hasError,
+      child: Directionality(
+        textDirection:
+            comp.type == 'phoneNumber' ||
+                (isMachineValue &&
+                    (_hasLatinAffix(comp.prefix) ||
+                        _hasLatinAffix(comp.suffix)))
+            ? TextDirection.ltr
+            : Directionality.of(context),
+        child: TextField(
+          controller: _textController,
+          focusNode: _effectiveFocusNode,
           enabled: !ctx.isReadOnly,
-          suffixIcon: isPassword
-              ? IconButton(
-                  onPressed: () =>
-                      setState(() => _obscurePassword = !_obscurePassword),
-                  icon: Icon(
-                    _obscurePassword
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    size: 20,
-                  ),
-                )
-              : null,
+          readOnly: ctx.isReadOnly,
+          textDirection: isMachineValue ? TextDirection.ltr : null,
+          obscureText: isPassword && _obscurePassword,
+          keyboardType: keyboardType,
+          autofillHints: ctx.isReadOnly ? null : autofillHints,
+          autocorrect: !isMachineValue,
+          enableSuggestions: !isMachineValue,
+          onTapOutside: (_) => _effectiveFocusNode.unfocus(),
+          textInputAction: isMultiline
+              ? TextInputAction.newline
+              : TextInputAction.next,
+          minLines: isMultiline ? comp.rowsCount : 1,
+          maxLines: isMultiline ? comp.rowsCount + 3 : 1,
+          inputFormatters: formatters,
+          decoration: ctx.theme.buildInputDecoration(
+            context,
+            hintText: comp.placeholder,
+            prefixText: comp.prefix,
+            suffixText: comp.suffix,
+            hasError: hasError,
+            enabled: !ctx.isReadOnly,
+            suffixIcon: isPassword
+                ? IconButton(
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 20,
+                    ),
+                  )
+                : null,
+          ),
+          onChanged: (text) {
+            if (comp.type == 'tags' && comp.multiple) {
+              final items = text
+                  .split(',')
+                  .map((e) => e.trim())
+                  .where((e) => e.isNotEmpty)
+                  .toList(growable: false);
+              ctx.onChanged(items);
+            } else {
+              ctx.onChanged(text);
+            }
+          },
         ),
-        onChanged: (text) {
-          if (comp.type == 'tags' && comp.multiple) {
-            final items = text
-                .split(',')
-                .map((e) => e.trim())
-                .where((e) => e.isNotEmpty)
-                .toList(growable: false);
-            ctx.onChanged(items);
-          } else {
-            ctx.onChanged(text);
-          }
-        },
       ),
     );
   }
+
+  static final RegExp _latinOnly = RegExp(r'^[\x00-\x7F]+$');
+
+  static bool _hasLatinAffix(String affix) =>
+      affix.isNotEmpty && _latinOnly.hasMatch(affix);
 }

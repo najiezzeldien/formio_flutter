@@ -9,10 +9,8 @@ import '../core/formio_timezone.dart';
 import '../core/western_digits_normalizer.dart';
 import '../engine/formio_custom_function.dart';
 import '../engine/formio_expression_evaluator.dart';
-import '../engine/json_logic_evaluator.dart';
 import '../localization/formio_localizations.dart';
 import '../models/formio_component_schema.dart';
-import '../models/formio_conditional_rule.dart';
 import '../models/formio_schema.dart';
 import '../models/formio_select_option.dart';
 import '../models/formio_viewer_field_data.dart';
@@ -159,7 +157,7 @@ class FormioSubmissionViewer extends StatelessWidget {
     r'^\d{4}-\d{2}-\d{2}(?:T|\s)\d{2}:\d{2}',
   );
   static final RegExp _isoDateOnlyRegex = RegExp(r'^\d{4}-\d{2}-\d{2}$');
-  static const JsonLogicEvaluator _jsonLogic = JsonLogicEvaluator();
+  static final RegExp _latinOnlyRegex = RegExp(r'^[\x00-\x7F]+$');
 
   @override
   Widget build(BuildContext context) {
@@ -223,42 +221,8 @@ class FormioSubmissionViewer extends StatelessWidget {
     FormioExpressionEvaluator evaluator,
   ) {
     if (node.hidden || node.type == 'hidden') return false;
-    if (!respectConditionals || !node.conditional.hasCondition) return true;
-    return _evaluateConditional(node.conditional, evaluator);
-  }
-
-  bool _evaluateConditional(
-    FormioConditionalRule rule,
-    FormioExpressionEvaluator evaluator,
-  ) {
-    try {
-      if (rule.jsonLogic != null) {
-        if (rule.jsonLogic is String) {
-          final rawExpr = (rule.jsonLogic! as String).trim();
-          if (rawExpr.isEmpty) return true;
-          final res = evaluator.evaluateAssignment(rawExpr, <String, Object?>{
-            'data': data,
-            'row': data,
-            'show': true,
-          }, targetVariable: 'show');
-          return JsonLogicEvaluator.isTruthy(res);
-        }
-        final res = _jsonLogic.evaluate(rule.jsonLogic, <String, Object?>{
-          'data': data,
-          ...data,
-        });
-        return JsonLogicEvaluator.isTruthy(res);
-      }
-      if (rule.whenField != null && rule.show != null) {
-        final actual = JsonLogicEvaluator.lookupPath(data, rule.whenField!);
-        final expected = rule.equalsValue?.toString() ?? '';
-        final matched = (actual?.toString() ?? '') == expected;
-        return matched ? rule.show! : !rule.show!;
-      }
-    } on Object {
-      return true;
-    }
-    return true;
+    if (!respectConditionals) return true;
+    return node.conditional.isVisible(data, evaluator: evaluator);
   }
 
   List<Widget> _buildSchemaDrivenWidgets(
@@ -531,6 +495,8 @@ class FormioSubmissionViewer extends StatelessWidget {
       return fieldRowBuilder!(context, field);
     }
     final scheme = Theme.of(context).colorScheme;
+    final isLtrValue = _latinOnlyRegex.hasMatch(field.formattedValue);
+    final ambientRtl = Directionality.of(context) == TextDirection.rtl;
     return Padding(
       padding: const EdgeInsetsDirectional.symmetric(vertical: 6),
       child: Column(
@@ -554,7 +520,10 @@ class FormioSubmissionViewer extends StatelessWidget {
                 flex: 3,
                 child: Text(
                   field.formattedValue,
-                  textAlign: TextAlign.end,
+                  textDirection: isLtrValue ? TextDirection.ltr : null,
+                  textAlign: isLtrValue
+                      ? (ambientRtl ? TextAlign.left : TextAlign.right)
+                      : TextAlign.end,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurface,
                     fontWeight: FontWeight.w600,

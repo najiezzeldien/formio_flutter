@@ -339,6 +339,62 @@ void main() {
   });
 
   group('Input widgets', () {
+    testWidgets('RTL keeps LTR order for phone, email, and currency affixes', (
+      tester,
+    ) async {
+      final controller = FormioController(
+        schema: FormioSchema.fromJson(const <String, Object?>{
+          'components': <Map<String, Object?>>[
+            <String, Object?>{
+              'type': 'phoneNumber',
+              'key': 'mobile',
+              'label': 'Mobile',
+              'prefix': '+966',
+            },
+            <String, Object?>{'type': 'email', 'key': 'mail', 'label': 'Mail'},
+            <String, Object?>{
+              'type': 'currency',
+              'key': 'amount',
+              'label': 'Amount',
+              'currency': 'SAR',
+            },
+            <String, Object?>{'type': 'textfield', 'key': 'name'},
+          ],
+        }),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        wrapApp(
+          Directionality(
+            textDirection: TextDirection.rtl,
+            child: FormioForm(controller: controller),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextField);
+      TextDirection decoratorDirection(int index) => tester
+          .element(
+            find.descendant(
+              of: fields.at(index),
+              matching: find.byType(InputDecorator),
+            ),
+          )
+          .dependOnInheritedWidgetOfExactType<Directionality>()!
+          .textDirection;
+
+      expect(decoratorDirection(0), TextDirection.ltr);
+      expect(
+        tester.widget<TextField>(fields.at(1)).textDirection,
+        TextDirection.ltr,
+      );
+      expect(decoratorDirection(2), TextDirection.ltr);
+      expect(decoratorDirection(3), TextDirection.rtl);
+      expect(tester.widget<TextField>(fields.at(3)).textDirection, isNull);
+    });
+
     testWidgets('DataGrid currency cell keeps partially typed decimals', (
       tester,
     ) async {

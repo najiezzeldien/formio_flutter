@@ -325,6 +325,10 @@ void main() {
         expect(find.text('رقم الإقامة'), findsNothing);
         expect(find.text('يجب أن يختفي'), findsNothing);
         expect(find.text('جدول فارغ'), findsNothing);
+
+        final amountText = tester.widget<Text>(find.text('18,868.00 SAR'));
+        expect(amountText.textDirection, TextDirection.ltr);
+        expect(amountText.textAlign, TextAlign.left);
       },
     );
   });

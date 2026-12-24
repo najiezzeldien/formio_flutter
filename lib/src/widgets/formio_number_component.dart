@@ -125,61 +125,72 @@ class _FormioNumberComponentState extends State<FormioNumberComponent> {
     return FormioFieldChrome(
       component: comp,
       errorText: ctx.fieldState.errorText,
-      child: TextField(
-        controller: _textController,
-        focusNode: _effectiveFocusNode,
-        enabled: !ctx.isReadOnly,
-        readOnly: ctx.isReadOnly,
-        textDirection: TextDirection.ltr,
-        keyboardType: TextInputType.numberWithOptions(
-          decimal: allowDecimals,
-          signed: true,
-        ),
-        textInputAction: TextInputAction.next,
-        onTapOutside: (_) => _effectiveFocusNode.unfocus(),
-        inputFormatters: <TextInputFormatter>[
-          const WesternDigitsInputFormatter(),
-          FilteringTextInputFormatter.allow(
-            RegExp(allowDecimals ? r'[-0-9.]' : r'[-0-9]'),
-          ),
-        ],
-        decoration: ctx.theme.buildInputDecoration(
-          context,
-          hintText: comp.placeholder.isNotEmpty ? comp.placeholder : '0',
-          prefixText: effectivePrefix,
-          suffixText: effectiveSuffix,
-          hasError: ctx.fieldState.errorText != null,
+      child: Directionality(
+        textDirection:
+            _hasLatinAffix(effectivePrefix) || _hasLatinAffix(effectiveSuffix)
+            ? TextDirection.ltr
+            : Directionality.of(context),
+        child: TextField(
+          controller: _textController,
+          focusNode: _effectiveFocusNode,
           enabled: !ctx.isReadOnly,
-        ),
-        onChanged: (rawText) {
-          final trimmed = rawText.trim();
-          if (trimmed.isEmpty || trimmed == '-') {
-            ctx.onChanged(null);
-            return;
-          }
-          final parsed = FormioDecimal.tryParse(trimmed);
-          if (parsed == null) {
-            ctx.onChanged(trimmed);
-            return;
-          }
-          if (preset != null) {
-            final quantized = parsed.round(
-              decimalDigits: preset.decimalDigits,
-              roundingMode: preset.roundingMode,
-            );
-            ctx.onChanged(
-              quantized.format(
+          readOnly: ctx.isReadOnly,
+          textDirection: TextDirection.ltr,
+          keyboardType: TextInputType.numberWithOptions(
+            decimal: allowDecimals,
+            signed: true,
+          ),
+          textInputAction: TextInputAction.next,
+          onTapOutside: (_) => _effectiveFocusNode.unfocus(),
+          inputFormatters: <TextInputFormatter>[
+            const WesternDigitsInputFormatter(),
+            FilteringTextInputFormatter.allow(
+              RegExp(allowDecimals ? r'[-0-9.]' : r'[-0-9]'),
+            ),
+          ],
+          decoration: ctx.theme.buildInputDecoration(
+            context,
+            hintText: comp.placeholder.isNotEmpty ? comp.placeholder : '0',
+            prefixText: effectivePrefix,
+            suffixText: effectiveSuffix,
+            hasError: ctx.fieldState.errorText != null,
+            enabled: !ctx.isReadOnly,
+          ),
+          onChanged: (rawText) {
+            final trimmed = rawText.trim();
+            if (trimmed.isEmpty || trimmed == '-') {
+              ctx.onChanged(null);
+              return;
+            }
+            final parsed = FormioDecimal.tryParse(trimmed);
+            if (parsed == null) {
+              ctx.onChanged(trimmed);
+              return;
+            }
+            if (preset != null) {
+              final quantized = parsed.round(
                 decimalDigits: preset.decimalDigits,
                 roundingMode: preset.roundingMode,
-              ),
-            );
-          } else if (parsed.scale == 0) {
-            ctx.onChanged(parsed.toJsonValue());
-          } else {
-            ctx.onChanged(parsed.format());
-          }
-        },
+              );
+              ctx.onChanged(
+                quantized.format(
+                  decimalDigits: preset.decimalDigits,
+                  roundingMode: preset.roundingMode,
+                ),
+              );
+            } else if (parsed.scale == 0) {
+              ctx.onChanged(parsed.toJsonValue());
+            } else {
+              ctx.onChanged(parsed.format());
+            }
+          },
+        ),
       ),
     );
   }
+
+  static final RegExp _latinOnly = RegExp(r'^[\x00-\x7F]+$');
+
+  static bool _hasLatinAffix(String affix) =>
+      affix.isNotEmpty && _latinOnly.hasMatch(affix);
 }

@@ -708,33 +708,7 @@ class FormioController extends ChangeNotifier {
     FormioConditionalRule rule,
     Map<String, Object?> data,
   ) {
-    if (!rule.hasCondition) return true;
-    if (rule.jsonLogic != null) {
-      if (rule.jsonLogic is String) {
-        final rawExpr = (rule.jsonLogic! as String).trim();
-        if (rawExpr.isEmpty) return true;
-        final res = validator.expressionEvaluator.evaluateAssignment(
-          rawExpr,
-          <String, Object?>{'data': data, 'row': data, 'show': true},
-          targetVariable: 'show',
-        );
-        return JsonLogicEvaluator.isTruthy(res);
-      }
-      final res = validator.jsonLogic.evaluate(
-        rule.jsonLogic,
-        <String, Object?>{'data': data, ...data},
-      );
-      return JsonLogicEvaluator.isTruthy(res);
-    }
-
-    if (rule.whenField != null && rule.show != null) {
-      final actual = JsonLogicEvaluator.lookupPath(data, rule.whenField!);
-      final expected = rule.equalsValue?.toString() ?? '';
-      final actualStr = actual?.toString() ?? '';
-      final matched = actualStr == expected;
-      return matched ? rule.show! : !rule.show!;
-    }
-    return true;
+    return rule.isVisible(data, evaluator: validator.expressionEvaluator);
   }
 
   Object? _evaluateCalculation(Object calcRule, Map<String, Object?> data) {

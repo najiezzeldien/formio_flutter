@@ -248,7 +248,7 @@ final wordsEn = FormioTafqeet.format('18868.00', currencyCode: 'SAR', locale: 'e
 * **Rich Media & Signatures**: `signature` (zero-dependency vector SVG pad), `file` (single/multi-file attachments via `FormioFileAdapter`).
 * **Repeating & Matrix Data**: `datagrid`, `editgrid`, `survey`.
 * **Structural & Multi-Step Layouts**: Multi-page `wizard` (`FormioWizardStepper`), `panel`, `fieldset`, `well`, responsive 12-unit `columns`, `tabs`, `table`, `container`, `htmlelement`, `content`, `button` (`submit`, `reset`, `event`), and `FormioSkeleton`.
-* **Logic, Multi-Line JS, `moment(...)` & Validation**: Pure-Dart `JsonLogicEvaluator`, AST-cached bounded `FormioExpressionEvaluator` (`if`/`else`, `for`/`while`, closures, `Array.reduce`/`map`/`filter`, `moment(...).diff/add/format`, `Math.*`, `RegExp`, `tafqeet(...)`, and host-registered `customFunctions`), `clearOnHide`, and runtime `FormioSchema.localize(dictionary)`.
+* **Logic, Multi-Line JS, `moment(...)` & Validation**: Pure-Dart `JsonLogicEvaluator`, AST-cached bounded `FormioExpressionEvaluator` (`if`/`else`, `for`/`while`, closures, `Array.reduce`/`map`/`filter`, `moment(...).diff/add/format`, `Math.*`, `RegExp`, `tafqeet(...)`, and host-registered `customFunctions`), simple `when`/`eq` and Form.io v5 `conjunction` + `conditions[]` visibility rules, `clearOnHide`, and runtime `FormioSchema.localize(dictionary)`.
 
 ---
 
