@@ -8,6 +8,12 @@ High-performance, design-system-agnostic **Form.io** dynamic form renderer, mult
 
 Originally architected and maintained by **Naji Ezzeldien ([@najiezzeldien](https://github.com/najiezzeldien))**.
 
+| Native enterprise form | Exact SAR VAT math | Wizard validation |
+| :---: | :---: | :---: |
+| ![Enterprise Form.io form](screenshots/01_enterprise_form.webp) | ![Exact SAR VAT calculation](screenshots/03_exact_sar_vat.webp) | ![Wizard validation](screenshots/04_wizard_validation.webp) |
+| **JSONLogic conditionals** | **Custom registry (dark)** | **Arabic RTL viewer + Tafqeet** |
+| ![JSONLogic conditional field](screenshots/02_jsonlogic_conditional.webp) | ![Custom component registry in dark mode](screenshots/05_custom_registry_dark.webp) | ![Arabic RTL submission viewer](screenshots/06_viewer_rtl_tafqeet.webp) |
+
 ---
 
 ## Why `formio_flutter`?
@@ -237,6 +243,60 @@ final wordsAr = FormioTafqeet.format('18868.00', currencyCode: 'SAR', locale: 'a
 final wordsEn = FormioTafqeet.format('18868.00', currencyCode: 'SAR', locale: 'en');
 ```
 
+### 7. Multi-Line JavaScript, `moment(...)` & Custom Functions (Pure Dart)
+
+Existing Form.io schemas keep working without a WebView or native JavaScript engine. Scripts run in a bounded, AST-cached pure-Dart interpreter (safe on Android 15/16 16 KB pages, iOS, and WebAssembly):
+
+```json
+{
+  "type": "number",
+  "key": "leaveDays",
+  "label": "Leave Days",
+  "disabled": true,
+  "calculateValue": "var start = moment(data.startDate);\nvar end = moment(data.endDate);\nif (!start.isValid() || !end.isValid() || end.isBefore(start)) {\n  value = 0;\n} else {\n  value = end.diff(start, 'days') + 1 - workingDayGap(data.startDate, data.endDate);\n}"
+}
+```
+
+Register host helpers once and call them from any `calculateValue`, `customConditional`, or `validate.custom` script:
+
+```dart
+FormioForm(
+  schema: schema,
+  customFunctions: {
+    'workingDayGap': (args) => myHolidayCalendar.countHolidays(args[0], args[1]),
+  },
+  onSubmit: handleSave,
+);
+```
+
+Array reducers, loops, `Math.*`, `RegExp`, and `tafqeet(...)` are supported too, with exact decimal results:
+
+```js
+value = (data.items || []).reduce((sum, row) => sum + row.qty * row.price, 0);
+```
+
+### 8. Form.io v5 Conditional Rules
+
+Both the simple form and the Form.io v5 multi-condition form are evaluated identically by `FormioForm` and `FormioSubmissionViewer`:
+
+```json
+{
+  "type": "textarea",
+  "key": "justification",
+  "label": "Justification",
+  "conditional": {
+    "show": true,
+    "conjunction": "all",
+    "conditions": [
+      { "component": "amount", "operator": "greaterThanOrEqual", "value": 5000 },
+      { "component": "channels", "operator": "isEqual", "value": "sms" }
+    ]
+  }
+}
+```
+
+Supported operators: `isEqual`, `isNotEqual`, `isEmpty`, `isNotEmpty`, `includes`, `notIncludes`, `startsWith`, `endsWith`, `lessThan`, `lessThanOrEqual`, `greaterThan`, `greaterThanOrEqual`, and date comparisons (`isDateEqual`, `dateLessThan`, `dateGreaterThan`, ...). Multi-select arrays and `selectboxes` maps match by membership.
+
 ---
 
 ## Supported Form.io Components & Features
@@ -254,12 +314,14 @@ final wordsEn = FormioTafqeet.format('18868.00', currencyCode: 'SAR', locale: 'e
 
 ## Running the Interactive Studio Example
 
-An interactive bilingual (`AR` RTL / `EN` LTR) studio app is included under [`example/`](example/):
+An interactive bilingual (`AR` RTL / `EN` LTR) studio app is included under [`example/`](example/). It covers the enterprise form, multi-step wizard, custom component registry, and the read-only viewer with a live JSON playground:
 
 ```sh
 cd example
 flutter run
 ```
+
+See [`example/README.md`](example/README.md) for a tour of each tab.
 
 ---
 

@@ -23,6 +23,20 @@ platforms:
   web:
   windows:
 
+screenshots:
+  - description: Enterprise Form.io form rendered natively with a remote select adapter, required validation, and debounced draft auto-save.
+    path: screenshots/01_enterprise_form.webp
+  - description: JSONLogic conditional field revealed instantly when Corporate Entity is selected, with O(1) per-field rebuilds.
+    path: screenshots/02_jsonlogic_conditional.webp
+  - description: Exact FormioDecimal SAR subtotal, 15% VAT, and grand total computed by calculateValue with ZATCA rounding.
+    path: screenshots/03_exact_sar_vat.webp
+  - description: Multi-step wizard with progress bar, per-step validation, and automatic scroll to the first invalid field.
+    path: screenshots/04_wizard_validation.webp
+  - description: Dark theme with a custom star-rating and segmented priority widget plugged in through FormioComponentRegistry.
+    path: screenshots/05_custom_registry_dark.webp
+  - description: Arabic RTL submission viewer with SAR amount-in-words (Tafqeet), Western digits, and Asia/Riyadh timestamps.
+    path: screenshots/06_viewer_rtl_tafqeet.webp
+
 environment:
   sdk: ^3.13.0
   flutter: ">=3.47.0"
