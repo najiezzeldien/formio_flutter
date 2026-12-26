@@ -6,12 +6,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/formio_select_option.dart';
 import '../registry/formio_component_build_context.dart';
+import '../theme/formio_presentation_styles.dart';
+import '../theme/formio_theme.dart';
+import '../theme/formio_theme_data.dart';
 import '../theme/formio_visual_style.dart';
 import 'formio_field_chrome.dart';
 
 /// Built-in renderer for Form.io `checkbox`, `switch`, `radio` (inline &
-/// stacked), `selectboxes`, and `select` (single, multi-select, and
-/// `Choices.js`-style inline anchored searchable dropdown) fields.
+/// stacked), `selectboxes`, and `select` (single, multi-select, inline anchored
+/// `Choices.js`-style dropdown, and modal bottom-sheet selector) fields.
 class FormioChoiceComponent extends StatelessWidget {
   /// Creates a choice or selection Form.io component.
   const FormioChoiceComponent({
@@ -46,10 +49,17 @@ class FormioChoiceComponent extends StatelessWidget {
         contextData: contextData,
         suppressChrome: suppressChrome,
       ),
-      _ => _FormioAnchoredSelectField(
-        contextData: contextData,
-        suppressChrome: suppressChrome,
-      ),
+      _ =>
+        contextData.theme.selectPresentation ==
+                FormioSelectPresentation.bottomSheet
+            ? _FormioBottomSheetSelectField(
+                contextData: contextData,
+                suppressChrome: suppressChrome,
+              )
+            : _FormioAnchoredSelectField(
+                contextData: contextData,
+                suppressChrome: suppressChrome,
+              ),
     };
   }
 }
@@ -68,6 +78,20 @@ bool _resolveCupertinoControls(
   };
 }
 
+Set<String> _extractSelectedKeys(Object? val, {required bool multiple}) {
+  final selected = <String>{};
+  if (multiple && val is List) {
+    for (final item in val) {
+      if (item != null && item.toString().isNotEmpty) {
+        selected.add(item.toString());
+      }
+    }
+  } else if (val != null && val.toString().isNotEmpty) {
+    selected.add(val.toString());
+  }
+  return selected;
+}
+
 class _FormioCheckboxField extends StatelessWidget {
   const _FormioCheckboxField({
     required this.contextData,
@@ -80,13 +104,14 @@ class _FormioCheckboxField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final comp = contextData.component;
+    final theme = contextData.theme;
     final checked = contextData.fieldState.value == true;
-    final scheme = Theme.of(context).colorScheme;
     final requiredFlag =
         contextData.fieldState.isRequired ?? comp.validation.required;
+    final labelStyle = theme.effectiveLabelTextStyle(context);
 
     final row = InkWell(
-      borderRadius: BorderRadius.circular(contextData.theme.inputBorderRadius),
+      borderRadius: BorderRadius.circular(theme.inputBorderRadius),
       onTap: contextData.isReadOnly
           ? null
           : () => contextData.onChanged(!checked),
@@ -100,7 +125,7 @@ class _FormioCheckboxField extends StatelessWidget {
               height: 24,
               child: Checkbox(
                 value: checked,
-                activeColor: contextData.theme.primaryColor ?? scheme.primary,
+                activeColor: theme.resolvePrimaryColor(context),
                 onChanged: contextData.isReadOnly
                     ? null
                     : (val) => contextData.onChanged(val ?? false),
@@ -109,21 +134,17 @@ class _FormioCheckboxField extends StatelessWidget {
             if (!suppressChrome) ...<Widget>[
               const SizedBox(width: 8),
               Expanded(
-                child: RichText(
-                  text: TextSpan(
+                child: Text.rich(
+                  TextSpan(
                     text: comp.label,
-                    style:
-                        contextData.theme.labelTextStyle ??
-                        Theme.of(context).textTheme.bodyMedium
-                            ?.copyWith(color: scheme.onSurface),
+                    style: labelStyle,
                     children: <InlineSpan>[
                       if (requiredFlag)
                         TextSpan(
                           text: ' *',
-                          style: TextStyle(
-                            color:
-                                contextData.theme.requiredIndicatorColor ??
-                                scheme.error,
+                          style: labelStyle.copyWith(
+                            color: theme.resolveRequiredIndicatorColor(context),
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                     ],
@@ -159,21 +180,22 @@ class _FormioSwitchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final comp = contextData.component;
+    final theme = contextData.theme;
     final active = contextData.fieldState.value == true;
-    final useCupertino = _resolveCupertinoControls(
-      context,
-      contextData.theme.visualStyle,
-    );
+    final useCupertino = _resolveCupertinoControls(context, theme.visualStyle);
+    final activeColor = theme.resolvePrimaryColor(context);
 
     final control = useCupertino
         ? CupertinoSwitch(
             value: active,
+            activeTrackColor: activeColor,
             onChanged: contextData.isReadOnly
                 ? null
                 : (val) => contextData.onChanged(val),
           )
         : Switch(
             value: active,
+            activeThumbColor: activeColor,
             onChanged: contextData.isReadOnly
                 ? null
                 : (val) => contextData.onChanged(val),
@@ -191,9 +213,7 @@ class _FormioSwitchField extends StatelessWidget {
           Expanded(
             child: Text(
               comp.label,
-              style:
-                  contextData.theme.labelTextStyle ??
-                  Theme.of(context).textTheme.bodyMedium,
+              style: theme.effectiveLabelTextStyle(context),
             ),
           ),
           control,
@@ -216,9 +236,14 @@ class _FormioRadioGroupField extends StatelessWidget {
   Widget build(BuildContext context) {
     final comp = contextData.component;
     final current = contextData.fieldState.value;
+    final useInline = switch (contextData.theme.radioLayout) {
+      FormioRadioLayout.inline => true,
+      FormioRadioLayout.stacked => false,
+      FormioRadioLayout.auto => comp.inline,
+    };
 
     final Widget groupBody;
-    if (comp.inline) {
+    if (useInline) {
       groupBody = Padding(
         padding: const EdgeInsetsDirectional.only(top: 4, bottom: 2),
         child: Wrap(
@@ -280,8 +305,8 @@ class _FormioInlineRadioOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final activeColor = contextData.theme.primaryColor ?? scheme.primary;
+    final theme = contextData.theme;
+    final activeColor = theme.resolvePrimaryColor(context);
     final labelText = option.label.trim();
 
     return Semantics(
@@ -307,14 +332,12 @@ class _FormioInlineRadioOption extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: disabled
-                      ? (contextData.theme.disabledFillColor ??
-                            const Color(0xFFF1F4F9))
-                      : Colors.white,
+                      ? theme.resolveDisabledFillColor(context)
+                      : theme.resolveInputFillColor(context),
                   border: Border.all(
                     color: isSelected
                         ? activeColor
-                        : (contextData.theme.borderColor ??
-                              scheme.outlineVariant),
+                        : theme.resolveBorderColor(context),
                     width: isSelected ? 2.0 : 1.6,
                   ),
                 ),
@@ -334,9 +357,11 @@ class _FormioInlineRadioOption extends StatelessWidget {
               Flexible(
                 child: Text(
                   labelText,
-                  style: contextData.theme
-                      .effectiveInputTextStyle(context, isReadOnly: false)
-                      .copyWith(fontSize: 13.5),
+                  style: theme.effectiveOptionTextStyle(
+                    context,
+                    isSelected: isSelected,
+                    isDisabled: disabled && !isSelected,
+                  ),
                 ),
               ),
             ],
@@ -362,8 +387,9 @@ class _FormioStackedRadioOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = contextData.theme;
     final scheme = Theme.of(context).colorScheme;
-    final activeColor = contextData.theme.primaryColor ?? scheme.primary;
+    final activeColor = theme.resolvePrimaryColor(context);
     final labelText = option.label.trim();
 
     return Padding(
@@ -375,9 +401,7 @@ class _FormioStackedRadioOption extends StatelessWidget {
         button: true,
         label: labelText,
         child: InkWell(
-          borderRadius: BorderRadius.circular(
-            contextData.theme.inputBorderRadius,
-          ),
+          borderRadius: BorderRadius.circular(theme.inputBorderRadius),
           onTap: disabled ? null : () => contextData.onChanged(option.value),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
@@ -386,20 +410,16 @@ class _FormioStackedRadioOption extends StatelessWidget {
               vertical: 9,
             ),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(
-                contextData.theme.inputBorderRadius,
-              ),
+              borderRadius: BorderRadius.circular(theme.inputBorderRadius),
               color: isSelected
-                  ? activeColor.withValues(alpha: 0.08)
+                  ? activeColor.withValues(alpha: 0.10)
                   : (disabled
-                        ? (contextData.theme.disabledFillColor ??
-                              const Color(0xFFF1F4F9))
-                        : (contextData.theme.inputFillColor ??
-                              scheme.surfaceContainerLowest)),
+                        ? theme.resolveDisabledFillColor(context)
+                        : theme.resolveInputFillColor(context)),
               border: Border.all(
                 color: isSelected
                     ? activeColor
-                    : (contextData.theme.borderColor ?? scheme.outlineVariant),
+                    : theme.resolveBorderColor(context),
                 width: isSelected ? 1.5 : 1.0,
               ),
             ),
@@ -431,9 +451,10 @@ class _FormioStackedRadioOption extends StatelessWidget {
                 Expanded(
                   child: Text(
                     labelText,
-                    style: contextData.theme.effectiveInputTextStyle(
+                    style: theme.effectiveOptionTextStyle(
                       context,
-                      isReadOnly: false,
+                      isSelected: isSelected,
+                      isDisabled: disabled && !isSelected,
                     ),
                   ),
                 ),
@@ -458,6 +479,7 @@ class _FormioSelectBoxesField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final comp = contextData.component;
+    final theme = contextData.theme;
     final rawMap = contextData.fieldState.value;
     final currentMap = <String, bool>{
       for (final opt in comp.options)
@@ -471,7 +493,14 @@ class _FormioSelectBoxesField extends StatelessWidget {
       children: <Widget>[
         for (final opt in comp.options)
           FilterChip(
-            label: Text(opt.label),
+            label: Text(
+              opt.label,
+              style: theme.effectiveOptionTextStyle(
+                context,
+                isSelected: currentMap[opt.value.toString()] ?? false,
+                isDisabled: contextData.isReadOnly || opt.disabled,
+              ),
+            ),
             selected: currentMap[opt.value.toString()] ?? false,
             onSelected: (contextData.isReadOnly || opt.disabled)
                 ? null
@@ -618,20 +647,10 @@ class _FormioAnchoredSelectFieldState
     _maxListHeight = (available - 56).clamp(110.0, 232.0);
   }
 
-  Set<String> _currentSelectedKeys() {
-    final val = widget.contextData.fieldState.value;
-    final selected = <String>{};
-    if (widget.contextData.component.multiple && val is List) {
-      for (final item in val) {
-        if (item != null && item.toString().isNotEmpty) {
-          selected.add(item.toString());
-        }
-      }
-    } else if (val != null && val.toString().isNotEmpty) {
-      selected.add(val.toString());
-    }
-    return selected;
-  }
+  Set<String> _currentSelectedKeys() => _extractSelectedKeys(
+    widget.contextData.fieldState.value,
+    multiple: widget.contextData.component.multiple,
+  );
 
   void _clearSelection() {
     final comp = widget.contextData.component;
@@ -688,171 +707,50 @@ class _FormioAnchoredSelectFieldState
     final options = state.remoteOptions ?? comp.options;
     final selectedKeys = _currentSelectedKeys();
 
-    final scheme = Theme.of(context).colorScheme;
-    final activePrimary = theme.primaryColor ?? scheme.primary;
-    final activeError = theme.errorColor ?? scheme.error;
-    final restingBorder = theme.borderColor ?? scheme.outlineVariant;
-    final inactiveBorder =
-        theme.disabledBorderColor ?? restingBorder.withValues(alpha: 0.75);
-    final editableFill = theme.inputFillColor ?? Colors.white;
-    final inactiveFill =
-        theme.disabledFillColor ??
-        (Theme.of(context).brightness == Brightness.dark
-            ? scheme.surfaceContainerHighest.withValues(alpha: 0.30)
-            : const Color(0xFFF1F4F9));
-
-    final borderColor = hasError
-        ? activeError
-        : (_isOpen
-              ? activePrimary
-              : (isReadOnly ? inactiveBorder : restingBorder));
-
-    final placeholder = comp.placeholder.isNotEmpty
-        ? comp.placeholder
-        : ctx.localizations.selectPlaceholder;
-
-    var singleDisplay = '';
-    if (!comp.multiple && selectedKeys.isNotEmpty) {
-      final target = selectedKeys.first;
-      final match = options
-          .where((o) => o.value.toString() == target)
-          .firstOrNull;
-      singleDisplay = (match?.label ?? target).trim();
-    }
-
-    final useCupertinoSpinner = _resolveCupertinoControls(
-      context,
-      theme.visualStyle,
-    );
+    final capturedMaterialTheme = Theme.of(context);
+    final capturedDirection = Directionality.of(context);
 
     final triggerBox = OverlayPortal(
       controller: _overlayController,
       overlayChildBuilder: (overlayContext) {
-        return _FormioAnchoredSelectOverlay(
-          layerLink: _layerLink,
-          width: _triggerWidth,
-          openAbove: _openAbove,
-          maxListHeight: _maxListHeight,
-          options: options,
-          selectedKeys: selectedKeys,
-          multiple: comp.multiple,
-          query: _query,
-          searchController: _searchController,
-          searchFocusNode: _searchFocusNode,
-          searchHint: ctx.localizations.searchHint,
-          noResultsLabel: ctx.localizations.noResultsLabel,
-          primaryColor: activePrimary,
-          surfaceColor: theme.surfaceColor ?? Colors.white,
-          onQueryChanged: (q) => setState(() => _query = q),
-          onOptionTapped: (opt) => _selectOption(opt, options),
-          onDismiss: _closeMenu,
+        return Directionality(
+          textDirection: capturedDirection,
+          child: FormioStyleScope(
+            theme: theme,
+            capturedMaterialTheme: capturedMaterialTheme,
+            child: _FormioAnchoredSelectOverlay(
+              layerLink: _layerLink,
+              width: _triggerWidth,
+              openAbove: _openAbove,
+              maxListHeight: _maxListHeight,
+              options: options,
+              selectedKeys: selectedKeys,
+              query: _query,
+              searchController: _searchController,
+              searchFocusNode: _searchFocusNode,
+              searchHint: ctx.localizations.searchHint,
+              noResultsLabel: ctx.localizations.noResultsLabel,
+              formTheme: theme,
+              onQueryChanged: (q) => setState(() => _query = q),
+              onOptionTapped: (opt) => _selectOption(opt, options),
+              onDismiss: _closeMenu,
+            ),
+          ),
         );
       },
       child: CompositedTransformTarget(
         link: _layerLink,
-        child: Material(
+        child: _FormioSelectTriggerSurface(
           key: _triggerKey,
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(theme.inputBorderRadius),
-            onTap: (isReadOnly || isLoading) ? null : _toggleMenu,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              constraints: const BoxConstraints(minHeight: 44),
-              padding: theme.contentPadding,
-              decoration: BoxDecoration(
-                color: isReadOnly ? inactiveFill : editableFill,
-                borderRadius: BorderRadius.circular(theme.inputBorderRadius),
-                border: Border.all(
-                  color: borderColor,
-                  width: (_isOpen || hasError) ? 1.5 : 1.0,
-                ),
-                boxShadow: _isOpen
-                    ? <BoxShadow>[
-                        BoxShadow(
-                          color: (hasError ? activeError : activePrimary)
-                              .withValues(alpha: 0.15),
-                          spreadRadius: 3,
-                        ),
-                      ]
-                    : (hasError
-                          ? <BoxShadow>[
-                              BoxShadow(
-                                color: activeError.withValues(alpha: 0.12),
-                                spreadRadius: 2.5,
-                              ),
-                            ]
-                          : null),
-              ),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: comp.multiple && selectedKeys.isNotEmpty
-                        ? _FormioMultiSelectChips(
-                            options: options,
-                            selectedKeys: selectedKeys,
-                            primaryColor: activePrimary,
-                            isReadOnly: isReadOnly,
-                            onRemoveKey: (k) =>
-                                _removeSingleMultiChip(k, options),
-                          )
-                        : Text(
-                            singleDisplay.isEmpty ? placeholder : singleDisplay,
-                            style: singleDisplay.isEmpty
-                                ? theme.effectiveHintTextStyle(context)
-                                : theme.effectiveInputTextStyle(
-                                    context,
-                                    isReadOnly: isReadOnly,
-                                  ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                  ),
-                  const SizedBox(width: 6),
-                  if (isLoading)
-                    SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: useCupertinoSpinner
-                          ? const CupertinoActivityIndicator()
-                          : CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: activePrimary,
-                            ),
-                    )
-                  else ...<Widget>[
-                    if (!isReadOnly && selectedKeys.isNotEmpty)
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _clearSelection,
-                        child: Padding(
-                          padding: const EdgeInsetsDirectional.symmetric(
-                            horizontal: 4,
-                            vertical: 2,
-                          ),
-                          child: Icon(
-                            Icons.close_rounded,
-                            size: 16,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    AnimatedRotation(
-                      turns: _isOpen ? 0.5 : 0.0,
-                      duration: const Duration(milliseconds: 160),
-                      child: Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 20,
-                        color: _isOpen
-                            ? activePrimary
-                            : scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
+          contextData: ctx,
+          options: options,
+          selectedKeys: selectedKeys,
+          isOpen: _isOpen,
+          isLoading: isLoading,
+          hasError: hasError,
+          onTap: (isReadOnly || isLoading) ? null : _toggleMenu,
+          onClear: _clearSelection,
+          onRemoveChipKey: (k) => _removeSingleMultiChip(k, options),
         ),
       ),
     );
@@ -870,23 +768,294 @@ class _FormioAnchoredSelectFieldState
   }
 }
 
+/// Modal bottom-sheet `select` alternative configured via
+/// `FormioSelectPresentation.bottomSheet`.
+class _FormioBottomSheetSelectField extends StatelessWidget {
+  const _FormioBottomSheetSelectField({
+    required this.contextData,
+    required this.suppressChrome,
+  });
+
+  final FormioComponentBuildContext contextData;
+  final bool suppressChrome;
+
+  Future<void> _openSheet(
+    BuildContext context,
+    List<FormioSelectOption> options,
+  ) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final capturedMaterial = Theme.of(context);
+    final capturedDir = Directionality.of(context);
+    final comp = contextData.component;
+    final theme = contextData.theme;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return Directionality(
+          textDirection: capturedDir,
+          child: FormioStyleScope(
+            theme: theme,
+            capturedMaterialTheme: capturedMaterial,
+            child: _FormioModalSelectSheet(
+              title: comp.label.trim().isNotEmpty
+                  ? comp.label.trim()
+                  : contextData.localizations.selectPlaceholder,
+              options: options,
+              initialSelectedKeys: _extractSelectedKeys(
+                contextData.fieldState.value,
+                multiple: comp.multiple,
+              ),
+              multiple: comp.multiple,
+              searchHint: contextData.localizations.searchHint,
+              noResultsLabel: contextData.localizations.noResultsLabel,
+              doneLabel: contextData.localizations.doneLabel,
+              formTheme: theme,
+              onSelectionChanged: contextData.onChanged,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final comp = contextData.component;
+    final state = contextData.fieldState;
+    final isReadOnly = contextData.isReadOnly;
+    final isLoading = state.isLoadingOptions;
+    final options = state.remoteOptions ?? comp.options;
+    final selectedKeys = _extractSelectedKeys(
+      state.value,
+      multiple: comp.multiple,
+    );
+
+    final trigger = _FormioSelectTriggerSurface(
+      contextData: contextData,
+      options: options,
+      selectedKeys: selectedKeys,
+      isOpen: false,
+      isLoading: isLoading,
+      hasError: state.errorText != null,
+      onTap: (isReadOnly || isLoading)
+          ? null
+          : () => _openSheet(context, options),
+      onClear: () =>
+          contextData.onChanged(comp.multiple ? const <Object?>[] : null),
+      onRemoveChipKey: (key) {
+        final next = Set<String>.of(selectedKeys)..remove(key);
+        final chosen = options
+            .where((o) => next.contains(o.value.toString()))
+            .map((o) => o.value)
+            .toList(growable: false);
+        contextData.onChanged(chosen);
+      },
+    );
+
+    if (suppressChrome) return trigger;
+
+    return FormioFieldChrome(
+      component: comp,
+      errorText: state.errorText,
+      isRequiredOverride: state.isRequired,
+      child: trigger,
+    );
+  }
+}
+
+class _FormioSelectTriggerSurface extends StatelessWidget {
+  const _FormioSelectTriggerSurface({
+    required this.contextData,
+    required this.options,
+    required this.selectedKeys,
+    required this.isOpen,
+    required this.isLoading,
+    required this.hasError,
+    required this.onTap,
+    required this.onClear,
+    required this.onRemoveChipKey,
+    super.key,
+  });
+
+  final FormioComponentBuildContext contextData;
+  final List<FormioSelectOption> options;
+  final Set<String> selectedKeys;
+  final bool isOpen;
+  final bool isLoading;
+  final bool hasError;
+  final VoidCallback? onTap;
+  final VoidCallback onClear;
+  final ValueChanged<String> onRemoveChipKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final comp = contextData.component;
+    final theme = contextData.theme;
+    final isReadOnly = contextData.isReadOnly;
+    final scheme = Theme.of(context).colorScheme;
+
+    final activePrimary = theme.resolvePrimaryColor(context);
+    final activeFocused = theme.resolveFocusedBorderColor(context);
+    final activeError = theme.resolveErrorColor(context);
+    final restingBorder = theme.resolveBorderColor(context);
+    final inactiveBorder = theme.resolveDisabledBorderColor(context);
+    final editableFill = theme.resolveInputFillColor(context);
+    final inactiveFill = theme.resolveDisabledFillColor(context);
+
+    final borderColor = hasError
+        ? activeError
+        : (isOpen
+              ? activeFocused
+              : (isReadOnly ? inactiveBorder : restingBorder));
+
+    final placeholder = comp.placeholder.isNotEmpty
+        ? comp.placeholder
+        : contextData.localizations.selectPlaceholder;
+
+    var singleDisplay = '';
+    if (!comp.multiple && selectedKeys.isNotEmpty) {
+      final target = selectedKeys.first;
+      final match = options
+          .where((o) => o.value.toString() == target)
+          .firstOrNull;
+      singleDisplay = (match?.label ?? target).trim();
+    }
+
+    final useCupertinoSpinner = _resolveCupertinoControls(
+      context,
+      theme.visualStyle,
+    );
+
+    List<BoxShadow>? focusRing;
+    if (theme.showFocusRing) {
+      if (isOpen) {
+        focusRing = <BoxShadow>[
+          BoxShadow(
+            color: (hasError ? activeError : activeFocused).withValues(
+              alpha: 0.15,
+            ),
+            spreadRadius: 3,
+          ),
+        ];
+      } else if (hasError) {
+        focusRing = <BoxShadow>[
+          BoxShadow(
+            color: activeError.withValues(alpha: 0.12),
+            spreadRadius: 2.5,
+          ),
+        ];
+      }
+    }
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(theme.inputBorderRadius),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: theme.contentPadding,
+          decoration: BoxDecoration(
+            color: isReadOnly ? inactiveFill : editableFill,
+            borderRadius: BorderRadius.circular(theme.inputBorderRadius),
+            border: Border.all(
+              color: borderColor,
+              width: (isOpen || hasError) ? theme.focusedBorderWidth : 1.0,
+            ),
+            boxShadow: focusRing,
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: comp.multiple && selectedKeys.isNotEmpty
+                    ? _FormioMultiSelectChips(
+                        options: options,
+                        selectedKeys: selectedKeys,
+                        formTheme: theme,
+                        isReadOnly: isReadOnly,
+                        onRemoveKey: onRemoveChipKey,
+                      )
+                    : Text(
+                        singleDisplay.isEmpty ? placeholder : singleDisplay,
+                        style: singleDisplay.isEmpty
+                            ? theme.effectiveHintTextStyle(context)
+                            : theme.effectiveInputTextStyle(
+                                context,
+                                isReadOnly: isReadOnly,
+                              ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+              ),
+              const SizedBox(width: 6),
+              if (isLoading)
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: useCupertinoSpinner
+                      ? const CupertinoActivityIndicator()
+                      : CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: activePrimary,
+                        ),
+                )
+              else ...<Widget>[
+                if (!isReadOnly && selectedKeys.isNotEmpty)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onClear,
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                AnimatedRotation(
+                  turns: isOpen ? 0.5 : 0.0,
+                  duration: const Duration(milliseconds: 160),
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: isOpen ? activeFocused : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FormioMultiSelectChips extends StatelessWidget {
   const _FormioMultiSelectChips({
     required this.options,
     required this.selectedKeys,
-    required this.primaryColor,
+    required this.formTheme,
     required this.isReadOnly,
     required this.onRemoveKey,
   });
 
   final List<FormioSelectOption> options;
   final Set<String> selectedKeys;
-  final Color primaryColor;
+  final FormioThemeData formTheme;
   final bool isReadOnly;
   final ValueChanged<String> onRemoveKey;
 
   @override
   Widget build(BuildContext context) {
+    final primaryColor = formTheme.resolvePrimaryColor(context);
     return Wrap(
       spacing: 6,
       runSpacing: 6,
@@ -901,6 +1070,7 @@ class _FormioMultiSelectChips extends StatelessWidget {
                         key)
                     .trim(),
             primaryColor: primaryColor,
+            formTheme: formTheme,
             onRemove: isReadOnly ? null : () => onRemoveKey(key),
           ),
       ],
@@ -912,24 +1082,34 @@ class _FormioSelectedChipItem extends StatelessWidget {
   const _FormioSelectedChipItem({
     required this.label,
     required this.primaryColor,
+    required this.formTheme,
     required this.onRemove,
   });
 
   final String label;
   final Color primaryColor;
+  final FormioThemeData formTheme;
   final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
+    final chipStyle = formTheme.applyFont(
+      (Theme.of(context).textTheme.labelMedium ?? const TextStyle()).copyWith(
+        color: primaryColor,
+        fontWeight: FontWeight.w700,
+      ),
+      overrideExistingFamily: true,
+    );
+
     return Container(
       padding: const EdgeInsetsDirectional.symmetric(
         horizontal: 9,
         vertical: 4,
       ),
       decoration: BoxDecoration(
-        color: primaryColor.withValues(alpha: 0.11),
+        color: primaryColor.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: primaryColor.withValues(alpha: 0.32)),
+        border: Border.all(color: primaryColor.withValues(alpha: 0.34)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -939,8 +1119,7 @@ class _FormioSelectedChipItem extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelMedium
-                  ?.copyWith(color: primaryColor, fontWeight: FontWeight.w700),
+              style: chipStyle,
             ),
           ),
           if (onRemove != null) ...<Widget>[
@@ -965,14 +1144,12 @@ class _FormioAnchoredSelectOverlay extends StatelessWidget {
     required this.maxListHeight,
     required this.options,
     required this.selectedKeys,
-    required this.multiple,
     required this.query,
     required this.searchController,
     required this.searchFocusNode,
     required this.searchHint,
     required this.noResultsLabel,
-    required this.primaryColor,
-    required this.surfaceColor,
+    required this.formTheme,
     required this.onQueryChanged,
     required this.onOptionTapped,
     required this.onDismiss,
@@ -984,14 +1161,12 @@ class _FormioAnchoredSelectOverlay extends StatelessWidget {
   final double maxListHeight;
   final List<FormioSelectOption> options;
   final Set<String> selectedKeys;
-  final bool multiple;
   final String query;
   final TextEditingController searchController;
   final FocusNode searchFocusNode;
   final String searchHint;
   final String noResultsLabel;
-  final Color primaryColor;
-  final Color surfaceColor;
+  final FormioThemeData formTheme;
   final ValueChanged<String> onQueryChanged;
   final ValueChanged<FormioSelectOption> onOptionTapped;
   final VoidCallback onDismiss;
@@ -1012,7 +1187,11 @@ class _FormioAnchoredSelectOverlay extends StatelessWidget {
         ? 56.0
         : math.min(filtered.length * _itemExtent + 8.0, maxListHeight);
     final scheme = Theme.of(context).colorScheme;
-    final ambientDir = Directionality.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = formTheme.resolvePrimaryColor(context);
+    final surfaceColor = formTheme.resolveSurfaceColor(context);
+    final inputFillColor = formTheme.resolveInputFillColor(context);
+    final borderColor = formTheme.resolveBorderColor(context);
 
     return Stack(
       children: <Widget>[
@@ -1029,159 +1208,157 @@ class _FormioAnchoredSelectOverlay extends StatelessWidget {
           targetAnchor: openAbove ? Alignment.topLeft : Alignment.bottomLeft,
           followerAnchor: openAbove ? Alignment.bottomLeft : Alignment.topLeft,
           offset: Offset(0, openAbove ? -4 : 4),
-          child: Directionality(
-            textDirection: ambientDir,
-            child: Material(
-              color: surfaceColor,
-              elevation: 0,
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                width: width,
-                decoration: BoxDecoration(
-                  color: surfaceColor,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: primaryColor.withValues(alpha: 0.34),
-                  ),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.12),
-                      blurRadius: 22,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
+          child: Material(
+            color: surfaceColor,
+            elevation: 0,
+            borderRadius: BorderRadius.circular(formTheme.inputBorderRadius),
+            child: Container(
+              width: width,
+              decoration: BoxDecoration(
+                color: surfaceColor,
+                borderRadius: BorderRadius.circular(
+                  formTheme.inputBorderRadius,
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    if (showSearchBox)
-                      Container(
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          10,
-                          8,
-                          10,
-                          8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerLowest,
-                          border: Border(
-                            bottom: BorderSide(
-                              color: scheme.outlineVariant.withValues(
-                                alpha: 0.6,
-                              ),
-                            ),
-                          ),
-                        ),
-                        child: SizedBox(
-                          height: 36,
-                          child: TextField(
-                            controller: searchController,
-                            focusNode: searchFocusNode,
-                            style: Theme.of(context).textTheme.bodyMedium,
-                            textInputAction: TextInputAction.search,
-                            decoration: InputDecoration(
-                              isDense: true,
-                              filled: true,
-                              fillColor: surfaceColor,
-                              hintText: searchHint,
-                              hintStyle: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: scheme.onSurfaceVariant),
-                              prefixIcon: Icon(
-                                Icons.search_rounded,
-                                size: 18,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                              prefixIconConstraints: const BoxConstraints(
-                                minWidth: 34,
-                                minHeight: 34,
-                              ),
-                              suffixIcon: query.isNotEmpty
-                                  ? GestureDetector(
-                                      onTap: () {
-                                        searchController.clear();
-                                        onQueryChanged('');
-                                      },
-                                      child: Icon(
-                                        Icons.close_rounded,
-                                        size: 16,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    )
-                                  : null,
-                              suffixIconConstraints: const BoxConstraints(
-                                minWidth: 30,
-                                minHeight: 30,
-                              ),
-                              contentPadding:
-                                  const EdgeInsetsDirectional.symmetric(
-                                    horizontal: 10,
-                                    vertical: 8,
-                                  ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(
-                                  color: scheme.outlineVariant,
-                                ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(
-                                  color: scheme.outlineVariant,
-                                ),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(
-                                  color: primaryColor,
-                                  width: 1.4,
-                                ),
-                              ),
-                            ),
-                            onChanged: onQueryChanged,
+                border: Border.all(
+                  color: primaryColor.withValues(alpha: isDark ? 0.50 : 0.34),
+                ),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: formTheme.resolveDropdownShadowColor(context),
+                    blurRadius: 22,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  if (showSearchBox)
+                    Container(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        10,
+                        8,
+                        10,
+                        8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? scheme.surfaceContainer
+                            : scheme.surfaceContainerLowest,
+                        border: Border(
+                          bottom: BorderSide(
+                            color: borderColor.withValues(alpha: 0.65),
                           ),
                         ),
                       ),
-                    SizedBox(
-                      height: computedListHeight,
-                      child: filtered.isEmpty
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsetsDirectional.symmetric(
-                                  horizontal: 12,
+                      child: SizedBox(
+                        height: 36,
+                        child: TextField(
+                          controller: searchController,
+                          focusNode: searchFocusNode,
+                          style: formTheme.effectiveInputTextStyle(
+                            context,
+                            isReadOnly: false,
+                          ),
+                          textInputAction: TextInputAction.search,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            filled: true,
+                            fillColor: inputFillColor,
+                            hintText: searchHint,
+                            hintStyle: formTheme.effectiveHintTextStyle(
+                              context,
+                            ),
+                            prefixIcon: Icon(
+                              Icons.search_rounded,
+                              size: 18,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            prefixIconConstraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 34,
+                            ),
+                            suffixIcon: query.isNotEmpty
+                                ? GestureDetector(
+                                    onTap: () {
+                                      searchController.clear();
+                                      onQueryChanged('');
+                                    },
+                                    child: Icon(
+                                      Icons.close_rounded,
+                                      size: 16,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  )
+                                : null,
+                            suffixIconConstraints: const BoxConstraints(
+                              minWidth: 30,
+                              minHeight: 30,
+                            ),
+                            contentPadding:
+                                const EdgeInsetsDirectional.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
                                 ),
-                                child: Text(
-                                  noResultsLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderColor),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderColor),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: primaryColor,
+                                width: 1.4,
+                              ),
+                            ),
+                          ),
+                          onChanged: onQueryChanged,
+                        ),
+                      ),
+                    ),
+                  SizedBox(
+                    height: computedListHeight,
+                    child: filtered.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.symmetric(
+                                horizontal: 12,
+                              ),
+                              child: Text(
+                                noResultsLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: formTheme.effectiveHintTextStyle(
+                                  context,
                                 ),
                               ),
-                            )
-                          : ListView.builder(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              itemExtent: _itemExtent,
-                              itemCount: filtered.length,
-                              itemBuilder: (itemContext, index) {
-                                final opt = filtered[index];
-                                final isSelected = selectedKeys.contains(
-                                  opt.value.toString(),
-                                );
-                                return _FormioDropdownOptionRow(
-                                  option: opt,
-                                  isSelected: isSelected,
-                                  primaryColor: primaryColor,
-                                  onTap: () => onOptionTapped(opt),
-                                );
-                              },
                             ),
-                    ),
-                  ],
-                ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            itemExtent: _itemExtent,
+                            itemCount: filtered.length,
+                            itemBuilder: (itemContext, index) {
+                              final opt = filtered[index];
+                              final isSelected = selectedKeys.contains(
+                                opt.value.toString(),
+                              );
+                              return _FormioDropdownOptionRow(
+                                option: opt,
+                                isSelected: isSelected,
+                                formTheme: formTheme,
+                                onTap: () => onOptionTapped(opt),
+                              );
+                            },
+                          ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -1191,22 +1368,203 @@ class _FormioAnchoredSelectOverlay extends StatelessWidget {
   }
 }
 
+class _FormioModalSelectSheet extends StatefulWidget {
+  const _FormioModalSelectSheet({
+    required this.title,
+    required this.options,
+    required this.initialSelectedKeys,
+    required this.multiple,
+    required this.searchHint,
+    required this.noResultsLabel,
+    required this.doneLabel,
+    required this.formTheme,
+    required this.onSelectionChanged,
+  });
+
+  final String title;
+  final List<FormioSelectOption> options;
+  final Set<String> initialSelectedKeys;
+  final bool multiple;
+  final String searchHint;
+  final String noResultsLabel;
+  final String doneLabel;
+  final FormioThemeData formTheme;
+  final ValueChanged<Object?> onSelectionChanged;
+
+  @override
+  State<_FormioModalSelectSheet> createState() =>
+      _FormioModalSelectSheetState();
+}
+
+class _FormioModalSelectSheetState extends State<_FormioModalSelectSheet> {
+  final TextEditingController _searchController = TextEditingController();
+  late final Set<String> _selectedKeys;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedKeys = Set<String>.of(widget.initialSelectedKeys);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _handleOptionTap(FormioSelectOption opt) {
+    if (opt.disabled) return;
+    if (!widget.multiple) {
+      widget.onSelectionChanged(opt.value);
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      final k = opt.value.toString();
+      if (_selectedKeys.contains(k)) {
+        _selectedKeys.remove(k);
+      } else {
+        _selectedKeys.add(k);
+      }
+    });
+    final chosen = widget.options
+        .where((o) => _selectedKeys.contains(o.value.toString()))
+        .map((o) => o.value)
+        .toList(growable: false);
+    widget.onSelectionChanged(chosen);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final formTheme = widget.formTheme;
+    final surfaceColor = formTheme.resolveSurfaceColor(context);
+    final borderColor = formTheme.resolveBorderColor(context);
+    final primaryColor = formTheme.resolvePrimaryColor(context);
+    final trimmedQuery = _query.trim().toLowerCase();
+    final filtered = trimmedQuery.isEmpty
+        ? widget.options
+        : widget.options
+              .where((o) => o.label.toLowerCase().contains(trimmedQuery))
+              .toList(growable: false);
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+        ),
+        decoration: BoxDecoration(
+          color: surfaceColor,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(formTheme.panelBorderRadius),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 12, 10),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        widget.title,
+                        style: formTheme.effectivePanelTitleTextStyle(context),
+                      ),
+                    ),
+                    if (widget.multiple)
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(
+                          widget.doneLabel,
+                          style: formTheme.effectiveButtonTextStyle(
+                            context,
+                            foregroundColor: primaryColor,
+                          ),
+                        ),
+                      )
+                    else
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                      ),
+                  ],
+                ),
+              ),
+              if (widget.options.length > 4 || trimmedQuery.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 10),
+                  child: TextField(
+                    controller: _searchController,
+                    style: formTheme.effectiveInputTextStyle(
+                      context,
+                      isReadOnly: false,
+                    ),
+                    decoration: formTheme.buildInputDecoration(
+                      context,
+                      hintText: widget.searchHint,
+                      prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                    ),
+                    onChanged: (q) => setState(() => _query = q),
+                  ),
+                ),
+              Divider(height: 1, color: borderColor),
+              Flexible(
+                child: filtered.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.all(28),
+                        child: Center(
+                          child: Text(
+                            widget.noResultsLabel,
+                            style: formTheme.effectiveHintTextStyle(context),
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        shrinkWrap: true,
+                        itemExtent: 48.0,
+                        itemCount: filtered.length,
+                        itemBuilder: (itemContext, index) {
+                          final opt = filtered[index];
+                          return _FormioDropdownOptionRow(
+                            option: opt,
+                            isSelected: _selectedKeys.contains(
+                              opt.value.toString(),
+                            ),
+                            formTheme: formTheme,
+                            onTap: () => _handleOptionTap(opt),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FormioDropdownOptionRow extends StatelessWidget {
   const _FormioDropdownOptionRow({
     required this.option,
     required this.isSelected,
-    required this.primaryColor,
+    required this.formTheme,
     required this.onTap,
   });
 
   final FormioSelectOption option;
   final bool isSelected;
-  final Color primaryColor;
+  final FormioThemeData formTheme;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final primaryColor = formTheme.resolvePrimaryColor(context);
     final labelText = option.label.trim();
 
     return InkWell(
@@ -1214,7 +1572,7 @@ class _FormioDropdownOptionRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsetsDirectional.symmetric(horizontal: 12),
         color: isSelected
-            ? primaryColor.withValues(alpha: 0.11)
+            ? primaryColor.withValues(alpha: 0.12)
             : Colors.transparent,
         alignment: AlignmentDirectional.centerStart,
         child: Row(
@@ -1224,11 +1582,10 @@ class _FormioDropdownOptionRow extends StatelessWidget {
                 labelText,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: option.disabled
-                      ? scheme.onSurfaceVariant.withValues(alpha: 0.5)
-                      : (isSelected ? primaryColor : scheme.onSurface),
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                style: formTheme.effectiveOptionTextStyle(
+                  context,
+                  isSelected: isSelected,
+                  isDisabled: option.disabled,
                 ),
               ),
             ),

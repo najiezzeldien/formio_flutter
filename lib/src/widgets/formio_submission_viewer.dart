@@ -15,6 +15,7 @@ import '../models/formio_schema.dart';
 import '../models/formio_select_option.dart';
 import '../models/formio_viewer_field_data.dart';
 import '../theme/formio_theme.dart';
+import '../theme/formio_theme_data.dart';
 
 /// Zero-latency read-only Form.io submission renderer.
 ///
@@ -29,6 +30,7 @@ class FormioSubmissionViewer extends StatelessWidget {
   const FormioSubmissionViewer({
     required this.data,
     this.schema,
+    this.theme,
     this.timezone = FormioTimezone.deviceLocal,
     this.hiddenSystemKeys = const <String>{'submit', 'metadata'},
     this.hideEmptyFields = true,
@@ -49,6 +51,7 @@ class FormioSubmissionViewer extends StatelessWidget {
   factory FormioSubmissionViewer.fromJsonString({
     required String jsonString,
     FormioSchema? schema,
+    FormioThemeData? theme,
     FormioTimezone timezone = FormioTimezone.deviceLocal,
     Set<String> hiddenSystemKeys = const <String>{'submit', 'metadata'},
     bool hideEmptyFields = true,
@@ -88,6 +91,7 @@ class FormioSubmissionViewer extends StatelessWidget {
       key: key,
       data: parsed,
       schema: schema,
+      theme: theme,
       timezone: timezone,
       hiddenSystemKeys: hiddenSystemKeys,
       hideEmptyFields: hideEmptyFields,
@@ -109,6 +113,9 @@ class FormioSubmissionViewer extends StatelessWidget {
 
   /// Optional Form.io schema enriching labels, panels, options, and currencies.
   final FormioSchema? schema;
+
+  /// Optional design tokens overriding `FormioTheme.of(context)`.
+  final FormioThemeData? theme;
 
   /// Display timezone boundary applied to ISO-8601 timestamps.
   final FormioTimezone timezone;
@@ -165,67 +172,29 @@ class FormioSubmissionViewer extends StatelessWidget {
     r'^\d{4}-\d{2}-\d{2}(?:T|\s)\d{2}:\d{2}',
   );
   static final RegExp _isoDateOnlyRegex = RegExp(r'^\d{4}-\d{2}-\d{2}$');
-  static final RegExp _latinOnlyRegex = RegExp(r'^[\x00-\x7F]+$');
 
   @override
   Widget build(BuildContext context) {
     final loc = FormioLocalizations.of(context);
-    final formTheme = FormioTheme.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final effectiveTheme = theme ?? FormioTheme.of(context);
     final evaluator = FormioExpressionEvaluator(
       customFunctions: customFunctions,
     );
 
-    final header = headerBuilder?.call(context);
-    final footer = footerBuilder?.call(context);
     final entries = schema != null && schema!.components.isNotEmpty
-        ? _buildSchemaDrivenWidgets(
-            context,
-            schema!.components,
-            loc,
-            evaluator,
-            <String>{},
-          )
-        : _buildFallbackWidgets(context, data, loc);
+        ? _collectSchemaEntries(schema!.components, loc, evaluator, <String>{})
+        : _collectFallbackEntries(data, loc);
 
-    if (entries.isEmpty && header == null && footer == null) {
-      return Padding(
+    return FormioStyleScope(
+      theme: effectiveTheme,
+      provideFormioTheme: theme != null,
+      child: _FormioViewerBody(
+        entries: entries,
         padding: padding,
-        child: Container(
-          padding: formTheme.panelPadding,
-          decoration: BoxDecoration(
-            color: formTheme.surfaceColor ?? scheme.surface,
-            borderRadius: BorderRadius.circular(formTheme.panelBorderRadius),
-            border: Border.all(
-              color: formTheme.borderColor ?? scheme.outlineVariant,
-            ),
-          ),
-          child: Text(
-            loc.emptySubmissionLabel,
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: padding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (header != null) ...<Widget>[
-            header,
-            if (entries.isNotEmpty || footer != null)
-              const SizedBox(height: 12),
-          ],
-          ...entries,
-          if (footer != null) ...<Widget>[
-            if (entries.isNotEmpty) const SizedBox(height: 12),
-            footer,
-          ],
-        ],
+        emptyLabel: loc.emptySubmissionLabel,
+        fieldRowBuilder: fieldRowBuilder,
+        headerBuilder: headerBuilder,
+        footerBuilder: footerBuilder,
       ),
     );
   }
@@ -239,16 +208,13 @@ class FormioSubmissionViewer extends StatelessWidget {
     return node.conditional.isVisible(data, evaluator: evaluator);
   }
 
-  List<Widget> _buildSchemaDrivenWidgets(
-    BuildContext context,
+  List<_ViewerEntry> _collectSchemaEntries(
     List<FormioComponentSchema> nodes,
     FormioLocalizations loc,
     FormioExpressionEvaluator evaluator,
     Set<String> renderedInputKeys,
   ) {
-    final widgets = <Widget>[];
-    final formTheme = FormioTheme.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final entries = <_ViewerEntry>[];
 
     for (final node in nodes) {
       if (node.type == 'button' ||
@@ -261,57 +227,23 @@ class FormioSubmissionViewer extends StatelessWidget {
           node.type == 'fieldset' ||
           node.type == 'well' ||
           node.type == 'tabs') {
-        final inner = _buildSchemaDrivenWidgets(
-          context,
+        final inner = _collectSchemaEntries(
           node.components,
           loc,
           evaluator,
           renderedInputKeys,
         );
         if (inner.isEmpty) continue;
-        widgets.add(
-          Padding(
-            padding: const EdgeInsetsDirectional.only(bottom: 12),
-            child: Container(
-              padding: formTheme.panelPadding,
-              decoration: BoxDecoration(
-                color: formTheme.surfaceColor ?? scheme.surface,
-                borderRadius: BorderRadius.circular(
-                  formTheme.panelBorderRadius,
-                ),
-                border: Border.all(
-                  color: formTheme.borderColor ?? scheme.outlineVariant,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (node.label.trim().isNotEmpty) ...<Widget>[
-                    Text(
-                      node.label,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: formTheme.primaryColor ?? scheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    const Divider(height: 1),
-                    const SizedBox(height: 10),
-                  ],
-                  ...inner,
-                ],
-              ),
-            ),
-          ),
+        entries.add(
+          _ViewerSectionEntry(title: node.label.trim(), children: inner),
         );
         continue;
       }
 
       if (node.type == 'columns') {
         for (final col in node.columns) {
-          widgets.addAll(
-            _buildSchemaDrivenWidgets(
-              context,
+          entries.addAll(
+            _collectSchemaEntries(
               col.components,
               loc,
               evaluator,
@@ -325,14 +257,8 @@ class FormioSubmissionViewer extends StatelessWidget {
       if (node.type == 'table') {
         for (final row in node.tableRows) {
           for (final cell in row) {
-            widgets.addAll(
-              _buildSchemaDrivenWidgets(
-                context,
-                cell,
-                loc,
-                evaluator,
-                renderedInputKeys,
-              ),
+            entries.addAll(
+              _collectSchemaEntries(cell, loc, evaluator, renderedInputKeys),
             );
           }
         }
@@ -347,12 +273,12 @@ class FormioSubmissionViewer extends StatelessWidget {
         }
         final rawRows = data[node.key];
         if (rawRows is! List || rawRows.isEmpty) continue;
-        final summary = _buildGridSummary(context, node, rawRows, loc);
-        if (summary != null) {
+        final gridEntry = _collectGridEntry(node, rawRows, loc);
+        if (gridEntry != null) {
           if (deduplicateKeys && node.key.isNotEmpty) {
             renderedInputKeys.add(node.key);
           }
-          widgets.add(summary);
+          entries.add(gridEntry);
         }
         continue;
       }
@@ -385,38 +311,18 @@ class FormioSubmissionViewer extends StatelessWidget {
       if (deduplicateKeys && node.key.isNotEmpty) {
         renderedInputKeys.add(node.key);
       }
-      widgets.add(_renderFieldRow(context, descriptor));
+      entries.add(_ViewerFieldEntry(field: descriptor));
     }
 
-    return widgets;
+    return entries;
   }
 
-  String? _resolveAmountInWords(
-    FormioComponentSchema node,
-    Object? rawValue,
-    FormioLocalizations loc,
-  ) {
-    if (node.type != 'currency') return null;
-    final enabled = showCurrencyInWords || node.raw['spellOutCurrency'] == true;
-    if (!enabled) return null;
-    final words = FormioTafqeet.format(
-      rawValue,
-      currencyCode: node.currencyCode,
-      locale: loc.localeName,
-      overrideDecimalDigits: node.decimalLimit,
-    );
-    return words.isEmpty ? null : words;
-  }
-
-  Widget? _buildGridSummary(
-    BuildContext context,
+  _ViewerGridEntry? _collectGridEntry(
     FormioComponentSchema grid,
     List<Object?> rows,
     FormioLocalizations loc,
   ) {
-    final formTheme = FormioTheme.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final rowCards = <Widget>[];
+    final parsedRows = <List<FormioViewerFieldData>>[];
 
     for (var i = 0; i < rows.length; i++) {
       final item = rows[i];
@@ -424,7 +330,7 @@ class FormioSubmissionViewer extends StatelessWidget {
       final rowMap = item.map(
         (k, v) => MapEntry<String, Object?>(k.toString(), v),
       );
-      final cellRows = <Widget>[];
+      final rowFields = <FormioViewerFieldData>[];
       final renderedCellKeys = <String>{};
       for (final child in grid.components) {
         if (!child.input) continue;
@@ -451,65 +357,25 @@ class FormioSubmissionViewer extends StatelessWidget {
         if (deduplicateKeys && child.key.isNotEmpty) {
           renderedCellKeys.add(child.key);
         }
-        cellRows.add(_renderFieldRow(context, descriptor));
+        rowFields.add(descriptor);
       }
-      if (cellRows.isEmpty) continue;
-      rowCards.add(
-        Container(
-          margin: const EdgeInsetsDirectional.only(top: 8),
-          padding: const EdgeInsetsDirectional.all(12),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(formTheme.inputBorderRadius),
-            border: Border.all(
-              color: formTheme.borderColor ?? scheme.outlineVariant,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text(
-                '#${WesternDigitsNormalizer.normalize((rowCards.length + 1).toString())}',
-                textDirection: TextDirection.ltr,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: formTheme.primaryColor ?? scheme.primary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              ...cellRows,
-            ],
-          ),
-        ),
-      );
+      if (rowFields.isNotEmpty) {
+        parsedRows.add(rowFields);
+      }
     }
 
-    if (rowCards.isEmpty) return null;
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            grid.label.trim().isNotEmpty ? grid.label : _humanizeKey(grid.key),
-            style: Theme.of(context).textTheme.titleSmall
-                ?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          ...rowCards,
-        ],
-      ),
-    );
+    if (parsedRows.isEmpty) return null;
+    final title = grid.label.trim().isNotEmpty
+        ? grid.label.trim()
+        : _humanizeKey(grid.key);
+    return _ViewerGridEntry(title: title, rows: parsedRows);
   }
 
-  List<Widget> _buildFallbackWidgets(
-    BuildContext context,
+  List<_ViewerEntry> _collectFallbackEntries(
     Map<String, Object?> rawMap,
     FormioLocalizations loc,
   ) {
-    final rows = <Widget>[];
-    final formTheme = FormioTheme.of(context);
-    final scheme = Theme.of(context).colorScheme;
-
+    final fields = <_ViewerEntry>[];
     for (final entry in rawMap.entries) {
       if (hiddenSystemKeys.contains(entry.key)) continue;
       final formatted = _formatRawFallbackValue(entry.value, loc);
@@ -521,84 +387,27 @@ class FormioSubmissionViewer extends StatelessWidget {
         rawValue: entry.value,
       );
       if (fieldFilter != null && !fieldFilter!(descriptor)) continue;
-      rows.add(_renderFieldRow(context, descriptor));
+      fields.add(_ViewerFieldEntry(field: descriptor));
     }
-
-    if (rows.isEmpty) return const <Widget>[];
-    return <Widget>[
-      Container(
-        padding: formTheme.panelPadding,
-        decoration: BoxDecoration(
-          color: formTheme.surfaceColor ?? scheme.surface,
-          borderRadius: BorderRadius.circular(formTheme.panelBorderRadius),
-          border: Border.all(
-            color: formTheme.borderColor ?? scheme.outlineVariant,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: rows,
-        ),
-      ),
-    ];
+    if (fields.isEmpty) return const <_ViewerEntry>[];
+    return <_ViewerEntry>[_ViewerSectionEntry(title: '', children: fields)];
   }
 
-  Widget _renderFieldRow(BuildContext context, FormioViewerFieldData field) {
-    if (fieldRowBuilder != null) {
-      return fieldRowBuilder!(context, field);
-    }
-    final scheme = Theme.of(context).colorScheme;
-    final isLtrValue = _latinOnlyRegex.hasMatch(field.formattedValue);
-    final ambientRtl = Directionality.of(context) == TextDirection.rtl;
-    return Padding(
-      padding: const EdgeInsetsDirectional.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(
-                flex: 2,
-                child: Text(
-                  field.label,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 3,
-                child: Text(
-                  field.formattedValue,
-                  textDirection: isLtrValue ? TextDirection.ltr : null,
-                  textAlign: isLtrValue
-                      ? (ambientRtl ? TextAlign.left : TextAlign.right)
-                      : TextAlign.end,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (field.amountInWords != null) ...<Widget>[
-            const SizedBox(height: 3),
-            Text(
-              field.amountInWords!,
-              textAlign: TextAlign.end,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: scheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ],
-      ),
+  String? _resolveAmountInWords(
+    FormioComponentSchema node,
+    Object? rawValue,
+    FormioLocalizations loc,
+  ) {
+    if (node.type != 'currency') return null;
+    final enabled = showCurrencyInWords || node.raw['spellOutCurrency'] == true;
+    if (!enabled) return null;
+    final words = FormioTafqeet.format(
+      rawValue,
+      currencyCode: node.currencyCode,
+      locale: loc.localeName,
+      overrideDecimalDigits: node.decimalLimit,
     );
+    return words.isEmpty ? null : words;
   }
 
   String _formatSchemaValue(
@@ -781,5 +590,323 @@ class FormioSubmissionViewer extends StatelessWidget {
               : w.toUpperCase(),
         )
         .join(' ');
+  }
+}
+
+sealed class _ViewerEntry {
+  const _ViewerEntry();
+}
+
+final class _ViewerSectionEntry extends _ViewerEntry {
+  const _ViewerSectionEntry({required this.title, required this.children});
+
+  final String title;
+  final List<_ViewerEntry> children;
+}
+
+final class _ViewerGridEntry extends _ViewerEntry {
+  const _ViewerGridEntry({required this.title, required this.rows});
+
+  final String title;
+  final List<List<FormioViewerFieldData>> rows;
+}
+
+final class _ViewerFieldEntry extends _ViewerEntry {
+  const _ViewerFieldEntry({required this.field});
+
+  final FormioViewerFieldData field;
+}
+
+class _FormioViewerBody extends StatelessWidget {
+  const _FormioViewerBody({
+    required this.entries,
+    required this.padding,
+    required this.emptyLabel,
+    required this.fieldRowBuilder,
+    required this.headerBuilder,
+    required this.footerBuilder,
+  });
+
+  final List<_ViewerEntry> entries;
+  final EdgeInsetsGeometry padding;
+  final String emptyLabel;
+  final Widget Function(BuildContext context, FormioViewerFieldData field)?
+  fieldRowBuilder;
+  final WidgetBuilder? headerBuilder;
+  final WidgetBuilder? footerBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final formTheme = FormioTheme.of(context);
+    final header = headerBuilder?.call(context);
+    final footer = footerBuilder?.call(context);
+
+    if (entries.isEmpty && header == null && footer == null) {
+      return Padding(
+        padding: padding,
+        child: Container(
+          padding: formTheme.panelPadding,
+          decoration: BoxDecoration(
+            color: formTheme.resolveSurfaceColor(context),
+            borderRadius: BorderRadius.circular(formTheme.panelBorderRadius),
+            border: Border.all(color: formTheme.resolveBorderColor(context)),
+          ),
+          child: Text(
+            emptyLabel,
+            style: formTheme.effectiveHintTextStyle(context),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (header != null) ...<Widget>[
+            header,
+            if (entries.isNotEmpty || footer != null)
+              const SizedBox(height: 12),
+          ],
+          for (final entry in entries)
+            _FormioViewerEntryWidget(
+              entry: entry,
+              fieldRowBuilder: fieldRowBuilder,
+            ),
+          if (footer != null) ...<Widget>[
+            if (entries.isNotEmpty) const SizedBox(height: 12),
+            footer,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FormioViewerEntryWidget extends StatelessWidget {
+  const _FormioViewerEntryWidget({
+    required this.entry,
+    required this.fieldRowBuilder,
+  });
+
+  final _ViewerEntry entry;
+  final Widget Function(BuildContext context, FormioViewerFieldData field)?
+  fieldRowBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    return switch (entry) {
+      _ViewerSectionEntry(:final title, :final children) =>
+        _FormioViewerSectionCard(
+          title: title,
+          children: children,
+          fieldRowBuilder: fieldRowBuilder,
+        ),
+      _ViewerGridEntry(:final title, :final rows) => _FormioViewerGridSection(
+        title: title,
+        rows: rows,
+        fieldRowBuilder: fieldRowBuilder,
+      ),
+      _ViewerFieldEntry(:final field) => _FormioViewerFieldRow(
+        field: field,
+        fieldRowBuilder: fieldRowBuilder,
+      ),
+    };
+  }
+}
+
+class _FormioViewerSectionCard extends StatelessWidget {
+  const _FormioViewerSectionCard({
+    required this.title,
+    required this.children,
+    required this.fieldRowBuilder,
+  });
+
+  final String title;
+  final List<_ViewerEntry> children;
+  final Widget Function(BuildContext context, FormioViewerFieldData field)?
+  fieldRowBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final formTheme = FormioTheme.of(context);
+    final borderColor = formTheme.resolveBorderColor(context);
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(bottom: 12),
+      child: Container(
+        padding: formTheme.panelPadding,
+        decoration: BoxDecoration(
+          color: formTheme.resolveSurfaceColor(context),
+          borderRadius: BorderRadius.circular(formTheme.panelBorderRadius),
+          border: Border.all(color: borderColor),
+          boxShadow: formTheme.panelBoxShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (title.isNotEmpty) ...<Widget>[
+              Text(
+                title,
+                style: formTheme.panelTitleTextStyle != null
+                    ? formTheme.effectivePanelTitleTextStyle(context)
+                    : formTheme
+                          .effectivePanelTitleTextStyle(context)
+                          .copyWith(
+                            color: formTheme.resolvePrimaryColor(context),
+                            fontSize: 14,
+                          ),
+              ),
+              const SizedBox(height: 10),
+              Divider(height: 1, color: borderColor),
+              const SizedBox(height: 10),
+            ],
+            for (final child in children)
+              _FormioViewerEntryWidget(
+                entry: child,
+                fieldRowBuilder: fieldRowBuilder,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FormioViewerGridSection extends StatelessWidget {
+  const _FormioViewerGridSection({
+    required this.title,
+    required this.rows,
+    required this.fieldRowBuilder,
+  });
+
+  final String title;
+  final List<List<FormioViewerFieldData>> rows;
+  final Widget Function(BuildContext context, FormioViewerFieldData field)?
+  fieldRowBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final formTheme = FormioTheme.of(context);
+    final borderColor = formTheme.resolveBorderColor(context);
+    final primary = formTheme.resolvePrimaryColor(context);
+    final badgeStyle = formTheme.applyFont(
+      (Theme.of(context).textTheme.labelSmall ?? const TextStyle()).copyWith(
+        fontWeight: FontWeight.w700,
+        color: primary,
+      ),
+      overrideExistingFamily: true,
+    );
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(title, style: formTheme.effectiveLabelTextStyle(context)),
+          for (var i = 0; i < rows.length; i++)
+            Container(
+              margin: const EdgeInsetsDirectional.only(top: 8),
+              padding: const EdgeInsetsDirectional.all(12),
+              decoration: BoxDecoration(
+                color: formTheme.resolveInputFillColor(context),
+                borderRadius: BorderRadius.circular(
+                  formTheme.inputBorderRadius,
+                ),
+                border: Border.all(color: borderColor),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text(
+                    '#${WesternDigitsNormalizer.normalize((i + 1).toString())}',
+                    textDirection: TextDirection.ltr,
+                    style: badgeStyle,
+                  ),
+                  const SizedBox(height: 6),
+                  for (final field in rows[i])
+                    _FormioViewerFieldRow(
+                      field: field,
+                      fieldRowBuilder: fieldRowBuilder,
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FormioViewerFieldRow extends StatelessWidget {
+  const _FormioViewerFieldRow({
+    required this.field,
+    required this.fieldRowBuilder,
+  });
+
+  static final RegExp _latinOnlyRegex = RegExp(r'^[\x00-\x7F]+$');
+
+  final FormioViewerFieldData field;
+  final Widget Function(BuildContext context, FormioViewerFieldData field)?
+  fieldRowBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    if (fieldRowBuilder != null) {
+      return fieldRowBuilder!(context, field);
+    }
+    final formTheme = FormioTheme.of(context);
+    final isLtrValue = _latinOnlyRegex.hasMatch(field.formattedValue);
+    final ambientRtl = Directionality.of(context) == TextDirection.rtl;
+    final wordsStyle = formTheme.applyFont(
+      (Theme.of(context).textTheme.labelSmall ?? const TextStyle()).copyWith(
+        color: formTheme.resolvePrimaryColor(context),
+        fontWeight: FontWeight.w600,
+      ),
+      overrideExistingFamily: true,
+    );
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                flex: 2,
+                child: Text(
+                  field.label,
+                  style: formTheme.effectiveViewerLabelTextStyle(context),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 3,
+                child: Text(
+                  field.formattedValue,
+                  textDirection: isLtrValue ? TextDirection.ltr : null,
+                  textAlign: isLtrValue
+                      ? (ambientRtl ? TextAlign.left : TextAlign.right)
+                      : TextAlign.end,
+                  style: formTheme.effectiveViewerValueTextStyle(context),
+                ),
+              ),
+            ],
+          ),
+          if (field.amountInWords != null) ...<Widget>[
+            const SizedBox(height: 3),
+            Text(
+              field.amountInWords!,
+              textAlign: TextAlign.end,
+              style: wordsStyle,
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }

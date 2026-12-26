@@ -49,6 +49,7 @@ export 'src/models/formio_validation_rules.dart';
 export 'src/models/formio_viewer_field_data.dart';
 export 'src/registry/formio_component_build_context.dart';
 export 'src/registry/formio_component_registry.dart';
+export 'src/theme/formio_presentation_styles.dart';
 export 'src/theme/formio_theme.dart';
 export 'src/theme/formio_theme_data.dart';
 export 'src/theme/formio_visual_style.dart';

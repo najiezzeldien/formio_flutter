@@ -2,6 +2,13 @@
 
 All notable changes to `formio_kit` are documented in this file.
 
+## 1.0.4
+
+* **Universal design-system theming & presentation modes (`FormioThemeData`):** added configurable presentation enums (`FormioRadioLayout`, `FormioSelectPresentation`, `FormioDataGridPresentation`, `FormioSurveyPresentation`, `FormioFilePresentation`) and visual tokens for panel header bars (`panelHeaderGradient`, `panelHeaderBackgroundColor`, `panelHeaderAccentBorder`, `panelBoxShadow`), table headers & gridlines (`tableHeaderGradient`, `tableHeaderBackgroundColor`, `tableBorderColor`, `dataGridMinColumnWidth`), primary gradient buttons (`primaryButtonGradient`, `primaryButtonBoxShadow`), file dropzones (`dropzoneBackgroundColor`, `dropzoneBorderColor`, `dropzoneAccentColor`), focus rings (`showFocusRing`, `focusedBorderColor`, `focusedBorderWidth`), responsive `compactBreakpoint`, `suppressSubmitButton`, and `signatureInkColor`.
+* **First-class font propagation (`fontFamily` & `fontFamilyFallback`):** added `FormioStyleScope` and typography tokens (`panelTitleTextStyle`, `optionTextStyle`, `tableHeaderTextStyle`, `buttonTextStyle`, `viewerLabelTextStyle`, `viewerValueTextStyle`) so custom fonts configured either on `FormioThemeData` or on the host `MaterialApp` propagate uniformly across labels, inputs, `Text.rich` checkboxes, wizard step chips, `FormioSubmissionViewer`, detached `OverlayPortal` dropdowns, and modal bottom sheets.
+* **Complete Dark Mode contrast safety:** replaced all light-only fallback surfaces in `select`, `datetime`, `radio`, `datagrid`, `survey`, `file`, and `signature` components with brightness-aware `resolve*` tokens.
+* **Idle-scheduler post-frame resource retirement:** called `SchedulerBinding.ensureVisualUpdate()` after `addPostFrameCallback` in `FormioController` so retired `ValueNotifier` and `FocusNode` instances from programmatic `updateSchema()` or `reset()` calls are disposed immediately on the next frame even when the engine is in `SchedulerPhase.idle`.
+
 ## 1.0.3
 
 * **Form.io `logic` engine, `customDefaultValue`, and JS `Date` math parity:** added runtime evaluation of Form.io `logic` triggers (`javascript`, `simple`, `json`) and actions (`property: hidden / disabled / validate.required`, `value`), allowing initially `hidden: true` fields (such as return-date pickers revealed after picking a start date) to show, hide, and validate dynamically. Added `customDefaultValue` evaluation (`value = new Date()`), JS `Date` relational comparisons (`new Date(a) < new Date(b)`) and epoch arithmetic (`dateB - dateA`), and JSONLogic `reduce` and `_round` operators.

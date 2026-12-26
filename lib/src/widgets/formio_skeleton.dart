@@ -59,41 +59,63 @@ class _FormioSkeletonState extends State<FormioSkeleton>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
-            children: List<Widget>.generate(widget.fieldCount, (index) {
-              return Padding(
-                padding: EdgeInsetsDirectional.only(
-                  bottom: index < widget.fieldCount - 1
-                      ? formTheme.fieldSpacing
-                      : 0,
+            children: <Widget>[
+              for (var i = 0; i < widget.fieldCount; i++)
+                _FormioSkeletonFieldRow(
+                  index: i,
+                  isLast: i == widget.fieldCount - 1,
+                  barColor: barColor,
+                  fieldSpacing: formTheme.fieldSpacing,
+                  inputBorderRadius: formTheme.inputBorderRadius,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Container(
-                      width: 110 + ((index % 3) * 36.0),
-                      height: 13,
-                      decoration: BoxDecoration(
-                        color: barColor,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      height: index == widget.fieldCount - 1 ? 84 : 48,
-                      decoration: BoxDecoration(
-                        color: barColor,
-                        borderRadius: BorderRadius.circular(
-                          formTheme.inputBorderRadius,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
+            ],
           ),
         );
       },
+    );
+  }
+}
+
+class _FormioSkeletonFieldRow extends StatelessWidget {
+  const _FormioSkeletonFieldRow({
+    required this.index,
+    required this.isLast,
+    required this.barColor,
+    required this.fieldSpacing,
+    required this.inputBorderRadius,
+  });
+
+  final int index;
+  final bool isLast;
+  final Color barColor;
+  final double fieldSpacing;
+  final double inputBorderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsetsDirectional.only(bottom: isLast ? 0 : fieldSpacing),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Container(
+            width: 110 + ((index % 3) * 36.0),
+            height: 13,
+            decoration: BoxDecoration(
+              color: barColor,
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            height: isLast ? 84 : 48,
+            decoration: BoxDecoration(
+              color: barColor,
+              borderRadius: BorderRadius.circular(inputBorderRadius),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

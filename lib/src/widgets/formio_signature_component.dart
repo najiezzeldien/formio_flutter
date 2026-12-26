@@ -14,10 +14,17 @@ import 'formio_field_chrome.dart';
 /// data URI—consuming minimal RAM without heavy native canvas bridges.
 class FormioSignatureComponent extends StatefulWidget {
   /// Creates a signature pad component.
-  const FormioSignatureComponent({required this.contextData, super.key});
+  const FormioSignatureComponent({
+    required this.contextData,
+    this.suppressChrome = false,
+    super.key,
+  });
 
   /// Component build context supplying schema, state, theme, and callbacks.
   final FormioComponentBuildContext contextData;
+
+  /// Whether to render only the signature box without [FormioFieldChrome].
+  final bool suppressChrome;
 
   @override
   State<FormioSignatureComponent> createState() =>
@@ -69,6 +76,16 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
 
   void _handlePanEnd(DragEndDetails details) => _commitSignature();
 
+  static String _colorToHex(Color color) {
+    final r = (color.r * 255.0).round().clamp(0, 255);
+    final g = (color.g * 255.0).round().clamp(0, 255);
+    final b = (color.b * 255.0).round().clamp(0, 255);
+    final rh = r.toRadixString(16).padLeft(2, '0');
+    final gh = g.toRadixString(16).padLeft(2, '0');
+    final bh = b.toRadixString(16).padLeft(2, '0');
+    return '#$rh$gh$bh';
+  }
+
   void _commitSignature() {
     if (_strokes.isEmpty) {
       widget.contextData.onChanged(null);
@@ -93,11 +110,13 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
       }
       pathBuffer.write(' ');
     }
+    final customInk = widget.contextData.theme.signatureInkColor;
+    final strokeHex = customInk != null ? _colorToHex(customInk) : '#111827';
     final svg =
         '<svg xmlns="http://www.w3.org/2000/svg" '
         'width="$width" height="$height" viewBox="0 0 $width $height">'
         '<path d="${pathBuffer.toString().trim()}" '
-        'fill="none" stroke="#111827" stroke-width="2.2" '
+        'fill="none" stroke="$strokeHex" stroke-width="2.2" '
         'stroke-linecap="round" stroke-linejoin="round"/></svg>';
     final encoded = base64Encode(utf8.encode(svg));
     widget.contextData.onChanged('data:image/svg+xml;base64,$encoded');
@@ -112,108 +131,121 @@ class _FormioSignatureComponentState extends State<FormioSignatureComponent> {
   @override
   Widget build(BuildContext context) {
     final ctx = widget.contextData;
+    final theme = ctx.theme;
     final scheme = Theme.of(context).colorScheme;
     final hasExistingValue =
         ctx.fieldState.value != null &&
         ctx.fieldState.value.toString().isNotEmpty;
     final hasError = ctx.fieldState.errorText != null;
+    final isReadOnly = ctx.isReadOnly;
+
+    final pad = Semantics(
+      container: true,
+      label: ctx.component.label.isNotEmpty
+          ? ctx.component.label
+          : ctx.localizations.signatureHint,
+      hint: ctx.localizations.signatureHint,
+      value: hasExistingValue ? '✓' : null,
+      child: Container(
+        height: 148,
+        decoration: BoxDecoration(
+          color: isReadOnly
+              ? theme.resolveDisabledFillColor(context)
+              : theme.resolveInputFillColor(context),
+          borderRadius: BorderRadius.circular(theme.inputBorderRadius),
+          border: Border.all(
+            color: hasError
+                ? theme.resolveErrorColor(context)
+                : (isReadOnly
+                      ? theme.resolveDisabledBorderColor(context)
+                      : theme.resolveBorderColor(context)),
+            width: hasError ? 1.4 : 1.0,
+          ),
+        ),
+        child: Stack(
+          children: <Widget>[
+            LayoutBuilder(
+              builder: (boxContext, constraints) {
+                _canvasSize = Size(constraints.maxWidth, constraints.maxHeight);
+                return RawGestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  gestures: <Type, GestureRecognizerFactory>{
+                    _ImmediatePanGestureRecognizer:
+                        GestureRecognizerFactoryWithHandlers<
+                          _ImmediatePanGestureRecognizer
+                        >(_ImmediatePanGestureRecognizer.new, (recognizer) {
+                          final interactive = !isReadOnly;
+                          recognizer
+                            ..dragStartBehavior = DragStartBehavior.down
+                            ..onStart = interactive ? _handlePanStart : null
+                            ..onUpdate = interactive ? _handlePanUpdate : null
+                            ..onEnd = interactive ? _handlePanEnd : null;
+                        }),
+                  },
+                  child: MouseRegion(
+                    cursor: isReadOnly
+                        ? SystemMouseCursors.basic
+                        : SystemMouseCursors.precise,
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size.infinite,
+                        painter: _SignaturePainter(
+                          ink: _ink,
+                          inkColor: theme.signatureInkColor ?? scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            if (_strokes.isEmpty && !hasExistingValue)
+              IgnorePointer(
+                child: Center(
+                  child: Text(
+                    ctx.localizations.signatureHint,
+                    style: theme.effectiveHintTextStyle(context),
+                  ),
+                ),
+              ),
+            if (_strokes.isEmpty && hasExistingValue)
+              IgnorePointer(
+                child: Center(
+                  child: Icon(
+                    Icons.verified_rounded,
+                    color: theme.resolvePrimaryColor(context),
+                    size: 32,
+                  ),
+                ),
+              ),
+            if ((_strokes.isNotEmpty || hasExistingValue) && !isReadOnly)
+              PositionedDirectional(
+                top: 6,
+                end: 6,
+                child: TextButton.icon(
+                  onPressed: _clear,
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: Text(
+                    ctx.localizations.clearLabel,
+                    style: theme.effectiveButtonTextStyle(
+                      context,
+                      foregroundColor: theme.resolvePrimaryColor(context),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    if (widget.suppressChrome) return pad;
 
     return FormioFieldChrome(
       component: ctx.component,
       errorText: ctx.fieldState.errorText,
-      child: Semantics(
-        container: true,
-        label: ctx.component.label.isNotEmpty
-            ? ctx.component.label
-            : ctx.localizations.signatureHint,
-        hint: ctx.localizations.signatureHint,
-        value: hasExistingValue ? '✓' : null,
-        child: Container(
-          height: 148,
-          decoration: BoxDecoration(
-            color: ctx.theme.inputFillColor ?? scheme.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(ctx.theme.inputBorderRadius),
-            border: Border.all(
-              color: hasError
-                  ? (ctx.theme.errorColor ?? scheme.error)
-                  : (ctx.theme.borderColor ?? scheme.outlineVariant),
-              width: hasError ? 1.4 : 1.0,
-            ),
-          ),
-          child: Stack(
-            children: <Widget>[
-              LayoutBuilder(
-                builder: (boxContext, constraints) {
-                  _canvasSize = Size(
-                    constraints.maxWidth,
-                    constraints.maxHeight,
-                  );
-                  return RawGestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    gestures: <Type, GestureRecognizerFactory>{
-                      _ImmediatePanGestureRecognizer:
-                          GestureRecognizerFactoryWithHandlers<
-                            _ImmediatePanGestureRecognizer
-                          >(_ImmediatePanGestureRecognizer.new, (recognizer) {
-                            final interactive = !ctx.isReadOnly;
-                            recognizer
-                              ..dragStartBehavior = DragStartBehavior.down
-                              ..onStart = interactive ? _handlePanStart : null
-                              ..onUpdate = interactive ? _handlePanUpdate : null
-                              ..onEnd = interactive ? _handlePanEnd : null;
-                          }),
-                    },
-                    child: MouseRegion(
-                      cursor: ctx.isReadOnly
-                          ? SystemMouseCursors.basic
-                          : SystemMouseCursors.precise,
-                      child: RepaintBoundary(
-                        child: CustomPaint(
-                          size: Size.infinite,
-                          painter: _SignaturePainter(
-                            ink: _ink,
-                            inkColor: scheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-              if (_strokes.isEmpty && !hasExistingValue)
-                IgnorePointer(
-                  child: Center(
-                    child: Text(
-                      ctx.localizations.signatureHint,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ),
-                ),
-              if (_strokes.isEmpty && hasExistingValue)
-                IgnorePointer(
-                  child: Center(
-                    child: Icon(
-                      Icons.verified_rounded,
-                      color: ctx.theme.primaryColor ?? scheme.primary,
-                      size: 32,
-                    ),
-                  ),
-                ),
-              if ((_strokes.isNotEmpty || hasExistingValue) && !ctx.isReadOnly)
-                PositionedDirectional(
-                  top: 6,
-                  end: 6,
-                  child: TextButton.icon(
-                    onPressed: _clear,
-                    icon: const Icon(Icons.refresh_rounded, size: 16),
-                    label: Text(ctx.localizations.clearLabel),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+      isRequiredOverride: ctx.fieldState.isRequired,
+      child: pad,
     );
   }
 }

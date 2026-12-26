@@ -39,6 +39,7 @@ class FormioFieldChrome extends StatelessWidget {
         !suppressLabel &&
         !component.hideLabel &&
         component.label.trim().isNotEmpty;
+    final labelStyle = formTheme.effectiveLabelTextStyle(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -48,25 +49,14 @@ class FormioFieldChrome extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Flexible(
-                child: Text(
-                  component.label,
-                  style:
-                      formTheme.labelTextStyle ??
-                      materialTheme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                ),
-              ),
+              Flexible(child: Text(component.label, style: labelStyle)),
               if (isRequiredOverride ??
                   component.validation.required) ...<Widget>[
                 const SizedBox(width: 4),
                 Text(
                   '*',
-                  style: TextStyle(
-                    color:
-                        formTheme.requiredIndicatorColor ??
-                        materialTheme.colorScheme.error,
+                  style: labelStyle.copyWith(
+                    color: formTheme.resolveRequiredIndicatorColor(context),
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -92,9 +82,7 @@ class FormioFieldChrome extends StatelessWidget {
           const SizedBox(height: 5),
           Text(
             component.description,
-            style:
-                formTheme.descriptionTextStyle ??
-                materialTheme.textTheme.bodySmall,
+            style: formTheme.effectiveDescriptionTextStyle(context),
           ),
         ],
         if (errorText != null && errorText!.trim().isNotEmpty) ...<Widget>[
@@ -105,18 +93,13 @@ class FormioFieldChrome extends StatelessWidget {
               Icon(
                 Icons.error_outline_rounded,
                 size: 15,
-                color: formTheme.errorColor ?? materialTheme.colorScheme.error,
+                color: formTheme.resolveErrorColor(context),
               ),
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
                   errorText!,
-                  style:
-                      formTheme.errorTextStyle ??
-                      materialTheme.textTheme.bodySmall?.copyWith(
-                        color: materialTheme.colorScheme.error,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  style: formTheme.effectiveErrorTextStyle(context),
                 ),
               ),
             ],

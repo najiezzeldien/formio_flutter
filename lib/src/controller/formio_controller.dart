@@ -1081,6 +1081,7 @@ class FormioController extends ChangeNotifier {
         if (_disposed) return;
         _flushRetiredResources();
       });
+      scheduler.ensureVisualUpdate();
     } on Object {
       _retirementScheduled = false;
       _flushRetiredResources();

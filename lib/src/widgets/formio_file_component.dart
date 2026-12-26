@@ -3,18 +3,32 @@ import 'package:material_ui/material_ui.dart';
 import '../core/western_digits_normalizer.dart';
 import '../engine/formio_file_data.dart';
 import '../registry/formio_component_build_context.dart';
+import '../theme/formio_presentation_styles.dart';
+import '../theme/formio_theme_data.dart';
 import 'formio_field_chrome.dart';
 
 /// Built-in renderer for Form.io `file` attachment components delegating I/O
 /// to `FormioFileAdapter`.
+///
+/// Supports both `FormioFilePresentation.dropzone` (outlined dropzone card) and
+/// `FormioFilePresentation.button` (compact outlined button) across Light and
+/// Dark themes.
 class FormioFileComponent extends StatelessWidget {
   /// Creates a file attachment Form.io component.
-  const FormioFileComponent({required this.contextData, super.key});
+  const FormioFileComponent({
+    required this.contextData,
+    this.suppressChrome = false,
+    super.key,
+  });
 
   /// Component build context supplying schema, state, adapter, and callbacks.
   final FormioComponentBuildContext contextData;
 
-  List<FormioFileData> _parseFiles(Object? raw) {
+  /// Whether to omit the outer [FormioFieldChrome] label wrapper (used inside
+  /// compact `datagrid` table cells).
+  final bool suppressChrome;
+
+  static List<FormioFileData> _parseFiles(Object? raw) {
     if (raw is List) {
       final parsed = <FormioFileData>[];
       for (final item in raw) {
@@ -31,18 +45,6 @@ class FormioFileComponent extends StatelessWidget {
       return parsed;
     }
     return const <FormioFileData>[];
-  }
-
-  static String _formatBytes(int bytes) {
-    if (bytes < 1024) {
-      return '${WesternDigitsNormalizer.normalize(bytes.toString())} B';
-    }
-    if (bytes < 1024 * 1024) {
-      final kb = (bytes / 1024).toStringAsFixed(1);
-      return '${WesternDigitsNormalizer.normalize(kb)} KB';
-    }
-    final mb = (bytes / (1024 * 1024)).toStringAsFixed(2);
-    return '${WesternDigitsNormalizer.normalize(mb)} MB';
   }
 
   Future<void> _pickFiles() async {
@@ -66,99 +68,243 @@ class FormioFileComponent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final comp = contextData.component;
+    final theme = contextData.theme;
     final files = _parseFiles(contextData.fieldState.value);
-    final scheme = Theme.of(context).colorScheme;
     final canPick = !contextData.isReadOnly && contextData.fileAdapter != null;
+    final promptLabel = comp.placeholder.isNotEmpty
+        ? comp.placeholder
+        : contextData.localizations.attachFileLabel;
+
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (!contextData.isReadOnly)
+          theme.filePresentation == FormioFilePresentation.button
+              ? _FormioFileButtonTrigger(
+                  theme: theme,
+                  label: promptLabel,
+                  onTap: canPick ? _pickFiles : null,
+                )
+              : _FormioFileDropzoneTrigger(
+                  theme: theme,
+                  label: promptLabel,
+                  onTap: canPick ? _pickFiles : null,
+                ),
+        if (files.isNotEmpty) ...<Widget>[
+          if (!contextData.isReadOnly) const SizedBox(height: 8),
+          for (var i = 0; i < files.length; i++)
+            _FormioAttachedFileTile(
+              file: files[i],
+              contextData: contextData,
+              onOpen: contextData.fileAdapter == null
+                  ? null
+                  : () => contextData.fileAdapter!.openFile(files[i]),
+              onDelete: () {
+                final updated = List<FormioFileData>.of(files)..removeAt(i);
+                contextData.onChanged(
+                  updated.map((f) => f.toJson()).toList(growable: false),
+                );
+              },
+            ),
+        ],
+      ],
+    );
+
+    if (suppressChrome) return body;
 
     return FormioFieldChrome(
       component: comp,
       errorText: contextData.fieldState.errorText,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (!contextData.isReadOnly)
-            OutlinedButton.icon(
-              onPressed: canPick ? _pickFiles : null,
-              icon: const Icon(Icons.attach_file_rounded, size: 18),
-              label: Text(
-                comp.placeholder.isNotEmpty
-                    ? comp.placeholder
-                    : contextData.localizations.attachFileLabel,
-              ),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(
-                    contextData.theme.inputBorderRadius,
-                  ),
-                ),
+      isRequiredOverride: contextData.fieldState.isRequired,
+      child: body,
+    );
+  }
+}
+
+class _FormioFileDropzoneTrigger extends StatelessWidget {
+  const _FormioFileDropzoneTrigger({
+    required this.theme,
+    required this.label,
+    required this.onTap,
+  });
+
+  final FormioThemeData theme;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = theme.resolveDropzoneAccentColor(context);
+    final radius = BorderRadius.circular(theme.inputBorderRadius);
+
+    return Opacity(
+      opacity: onTap == null ? 0.55 : 1.0,
+      child: Material(
+        color: theme.resolveDropzoneBackgroundColor(context),
+        borderRadius: radius,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: 16,
+              vertical: 15,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(
+                color: theme.resolveDropzoneBorderColor(context),
+                width: 1.3,
               ),
             ),
-          if (files.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 8),
-            ...files.asMap().entries.map((entry) {
-              final index = entry.key;
-              final file = entry.value;
-              return Padding(
-                padding: const EdgeInsetsDirectional.only(bottom: 6),
-                child: Material(
-                  color:
-                      contextData.theme.surfaceColor ??
-                      scheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(
-                    contextData.theme.inputBorderRadius,
-                  ),
-                  child: ListTile(
-                    dense: true,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(
-                        contextData.theme.inputBorderRadius,
-                      ),
-                      side: BorderSide(
-                        color:
-                            contextData.theme.borderColor ??
-                            scheme.outlineVariant,
-                      ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(Icons.cloud_upload_outlined, size: 20, color: accent),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: theme.effectiveButtonTextStyle(
+                      context,
+                      foregroundColor: accent,
                     ),
-                    leading: Icon(
-                      Icons.insert_drive_file_outlined,
-                      color: contextData.theme.primaryColor ?? scheme.primary,
-                    ),
-                    title: Text(
-                      file.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      _formatBytes(file.sizeBytes),
-                      textDirection: TextDirection.ltr,
-                    ),
-                    onTap: contextData.fileAdapter == null
-                        ? null
-                        : () => contextData.fileAdapter!.openFile(file),
-                    trailing: contextData.isReadOnly
-                        ? null
-                        : IconButton(
-                            icon: const Icon(Icons.delete_outline_rounded),
-                            onPressed: () {
-                              final updated = List<FormioFileData>.of(files)
-                                ..removeAt(index);
-                              contextData.onChanged(
-                                updated
-                                    .map((f) => f.toJson())
-                                    .toList(growable: false),
-                              );
-                            },
-                          ),
                   ),
                 ),
-              );
-            }),
-          ],
-        ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FormioFileButtonTrigger extends StatelessWidget {
+  const _FormioFileButtonTrigger({
+    required this.theme,
+    required this.label,
+    required this.onTap,
+  });
+
+  final FormioThemeData theme;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      icon: const Icon(Icons.attach_file_rounded, size: 18),
+      label: Text(label),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: theme.resolvePrimaryColor(context),
+        side: BorderSide(color: theme.resolveBorderColor(context)),
+        textStyle: theme.effectiveButtonTextStyle(context),
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(theme.inputBorderRadius),
+        ),
+      ),
+    );
+  }
+}
+
+class _FormioAttachedFileTile extends StatelessWidget {
+  const _FormioAttachedFileTile({
+    required this.file,
+    required this.contextData,
+    required this.onOpen,
+    required this.onDelete,
+  });
+
+  final FormioFileData file;
+  final FormioComponentBuildContext contextData;
+  final VoidCallback? onOpen;
+  final VoidCallback onDelete;
+
+  static String _formatBytes(int bytes) {
+    if (bytes < 1024) {
+      return '${WesternDigitsNormalizer.normalize(bytes.toString())} B';
+    }
+    if (bytes < 1024 * 1024) {
+      final kb = (bytes / 1024).toStringAsFixed(1);
+      return '${WesternDigitsNormalizer.normalize(kb)} KB';
+    }
+    final mb = (bytes / (1024 * 1024)).toStringAsFixed(2);
+    return '${WesternDigitsNormalizer.normalize(mb)} MB';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = contextData.theme;
+    final radius = BorderRadius.circular(theme.inputBorderRadius);
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(bottom: 6),
+      child: Material(
+        color: theme.resolveSurfaceColor(context),
+        borderRadius: radius,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onOpen,
+          child: Container(
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: 12,
+              vertical: 8,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(color: theme.resolveBorderColor(context)),
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  Icons.insert_drive_file_outlined,
+                  size: 19,
+                  color: theme.resolvePrimaryColor(context),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        file.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.effectiveInputTextStyle(
+                          context,
+                          isReadOnly: false,
+                        ),
+                      ),
+                      Text(
+                        _formatBytes(file.sizeBytes),
+                        textDirection: TextDirection.ltr,
+                        style: theme.effectiveDescriptionTextStyle(context),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!contextData.isReadOnly)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onDelete,
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 19,
+                      color: theme.resolveErrorColor(context),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

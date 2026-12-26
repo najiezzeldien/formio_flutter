@@ -343,7 +343,11 @@ class _FormioFormState extends State<FormioForm> {
       return controller.ensureComponentVisible(target);
     }
 
-    final topNodes = _visibleTopNodes(controller, FormioLocalizations.en);
+    final topNodes = _visibleTopNodes(
+      controller,
+      FormioLocalizations.en,
+      effectiveTheme: widget.theme,
+    );
     final targetIndex = topNodes.indexWhere(
       (n) => _subtreeContainsNode(n, target),
     );
@@ -383,12 +387,15 @@ class _FormioFormState extends State<FormioForm> {
 
   List<FormioComponentSchema> _visibleTopNodes(
     FormioController controller,
-    FormioLocalizations loc,
-  ) {
+    FormioLocalizations loc, {
+    FormioThemeData? effectiveTheme,
+  }) {
     final nodes = controller.schema.components
         .where((c) => !c.isPermanentlyHidden)
         .toList();
+    final suppressSubmit = effectiveTheme?.suppressSubmitButton ?? false;
     if (widget.showDefaultSubmitButton &&
+        !suppressSubmit &&
         !controller.readOnly &&
         !_schemaContainsSubmitButton(nodes)) {
       final cached = _cachedDefaultSubmit;
@@ -439,7 +446,7 @@ class _FormioFormState extends State<FormioForm> {
     controller.updateLocalizations(loc);
 
     final effectiveTheme = widget.theme ?? FormioTheme.of(context);
-    final applyExplicitTheme = widget.theme != null;
+    final provideExplicitTheme = widget.theme != null;
 
     if (controller.schema.isWizard) {
       final wizardBody = _FormioWizardBody(
@@ -455,24 +462,24 @@ class _FormioFormState extends State<FormioForm> {
         return SliverPadding(
           padding: widget.padding,
           sliver: SliverToBoxAdapter(
-            child: _FormioThemeBoundary(
+            child: FormioStyleScope(
               theme: effectiveTheme,
-              enabled: applyExplicitTheme,
+              provideFormioTheme: provideExplicitTheme,
               child: wizardBody,
             ),
           ),
         );
       }
       if (widget.shrinkWrap) {
-        return _FormioThemeBoundary(
+        return FormioStyleScope(
           theme: effectiveTheme,
-          enabled: applyExplicitTheme,
+          provideFormioTheme: provideExplicitTheme,
           child: Padding(padding: widget.padding, child: wizardBody),
         );
       }
-      return _FormioThemeBoundary(
+      return FormioStyleScope(
         theme: effectiveTheme,
-        enabled: applyExplicitTheme,
+        provideFormioTheme: provideExplicitTheme,
         child: SingleChildScrollView(
           physics: widget.physics,
           padding: widget.padding,
@@ -482,7 +489,11 @@ class _FormioFormState extends State<FormioForm> {
       );
     }
 
-    final visibleTopNodes = _visibleTopNodes(controller, loc);
+    final visibleTopNodes = _visibleTopNodes(
+      controller,
+      loc,
+      effectiveTheme: effectiveTheme,
+    );
 
     if (widget._isSliver) {
       return SliverPadding(
@@ -492,9 +503,9 @@ class _FormioFormState extends State<FormioForm> {
           itemBuilder: (sliverContext, index) {
             return _FormioViewportSlot(
               slotKey: _slotKeyFor(index),
-              child: _FormioThemeBoundary(
+              child: FormioStyleScope(
                 theme: effectiveTheme,
-                enabled: applyExplicitTheme,
+                provideFormioTheme: provideExplicitTheme,
                 child: Padding(
                   padding: EdgeInsetsDirectional.only(
                     bottom: index < visibleTopNodes.length - 1
@@ -519,9 +530,9 @@ class _FormioFormState extends State<FormioForm> {
     }
 
     if (widget.shrinkWrap) {
-      return _FormioThemeBoundary(
+      return FormioStyleScope(
         theme: effectiveTheme,
-        enabled: applyExplicitTheme,
+        provideFormioTheme: provideExplicitTheme,
         child: Padding(
           padding: widget.padding,
           child: Column(
@@ -547,9 +558,9 @@ class _FormioFormState extends State<FormioForm> {
       );
     }
 
-    return _FormioThemeBoundary(
+    return FormioStyleScope(
       theme: effectiveTheme,
-      enabled: applyExplicitTheme,
+      provideFormioTheme: provideExplicitTheme,
       child: ListView.separated(
         physics: widget.physics,
         padding: widget.padding,
@@ -571,24 +582,6 @@ class _FormioFormState extends State<FormioForm> {
         ),
       ),
     );
-  }
-}
-
-class _FormioThemeBoundary extends StatelessWidget {
-  const _FormioThemeBoundary({
-    required this.theme,
-    required this.enabled,
-    required this.child,
-  });
-
-  final FormioThemeData theme;
-  final bool enabled;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!enabled) return child;
-    return FormioTheme(data: theme, child: child);
   }
 }
 

@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../core/formio_timezone.dart';
 import '../core/western_digits_normalizer.dart';
 import '../registry/formio_component_build_context.dart';
+import '../theme/formio_theme.dart';
+import '../theme/formio_theme_data.dart';
 import '../theme/formio_visual_style.dart';
 import 'formio_field_chrome.dart';
 
@@ -43,19 +45,16 @@ class FormioDateTimeComponent extends StatelessWidget {
               ? loc.selectTimePlaceholder
               : loc.selectDatePlaceholder);
 
-    final activePrimary = theme.primaryColor ?? scheme.primary;
-    final activeError = theme.errorColor ?? scheme.error;
-    final restingBorder = theme.borderColor ?? scheme.outlineVariant;
-    final inactiveBorder =
-        theme.disabledBorderColor ?? restingBorder.withValues(alpha: 0.75);
-    final editableFill = theme.inputFillColor ?? Colors.white;
-    final inactiveFill =
-        theme.disabledFillColor ??
-        (Theme.of(context).brightness == Brightness.dark
-            ? scheme.surfaceContainerHighest.withValues(alpha: 0.30)
-            : const Color(0xFFF1F4F9));
+    final activePrimary = theme.resolvePrimaryColor(context);
+    final activeError = theme.resolveErrorColor(context);
+    final restingBorder = theme.resolveBorderColor(context);
+    final inactiveBorder = theme.resolveDisabledBorderColor(context);
+    final editableFill = theme.resolveInputFillColor(context);
+    final inactiveFill = theme.resolveDisabledFillColor(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final addonBg =
-        theme.addonBackgroundColor ?? activePrimary.withValues(alpha: 0.09);
+        theme.addonBackgroundColor ??
+        activePrimary.withValues(alpha: isDark ? 0.16 : 0.09);
     final addonFg = theme.addonIconColor ?? activePrimary;
     final borderColor = hasError
         ? activeError
@@ -326,6 +325,7 @@ class FormioDateTimeComponent extends StatelessWidget {
     required DateTime initial,
   }) async {
     final loc = contextData.localizations;
+    final capturedMaterial = Theme.of(context);
     final hasDate = mode != CupertinoDatePickerMode.time;
     final minimum = DateTime(1900);
     final maximum = DateTime(2150, 12, 31, 23, 59);
@@ -339,15 +339,20 @@ class FormioDateTimeComponent extends StatelessWidget {
 
     final confirmed = await showCupertinoModalPopup<bool>(
       context: context,
-      builder: (popupContext) => _FormioCupertinoPickerSheet(
-        mode: mode,
-        seed: seed,
-        minimumDate: hasDate ? minimum : null,
-        maximumDate: hasDate ? maximum : null,
-        use24hFormat: use24h,
-        cancelLabel: loc.cancelLabel,
-        doneLabel: loc.doneLabel,
-        onChanged: (val) => selected = val,
+      builder: (popupContext) => FormioStyleScope(
+        theme: contextData.theme,
+        capturedMaterialTheme: capturedMaterial,
+        child: _FormioCupertinoPickerSheet(
+          formTheme: contextData.theme,
+          mode: mode,
+          seed: seed,
+          minimumDate: hasDate ? minimum : null,
+          maximumDate: hasDate ? maximum : null,
+          use24hFormat: use24h,
+          cancelLabel: loc.cancelLabel,
+          doneLabel: loc.doneLabel,
+          onChanged: (val) => selected = val,
+        ),
       ),
     );
     return confirmed == true ? selected : null;
@@ -356,6 +361,7 @@ class FormioDateTimeComponent extends StatelessWidget {
 
 class _FormioCupertinoPickerSheet extends StatelessWidget {
   const _FormioCupertinoPickerSheet({
+    required this.formTheme,
     required this.mode,
     required this.seed,
     required this.minimumDate,
@@ -366,6 +372,7 @@ class _FormioCupertinoPickerSheet extends StatelessWidget {
     required this.onChanged,
   });
 
+  final FormioThemeData formTheme;
   final CupertinoDatePickerMode mode;
   final DateTime seed;
   final DateTime? minimumDate;
@@ -377,6 +384,7 @@ class _FormioCupertinoPickerSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final buttonStyle = formTheme.effectiveButtonTextStyle(context);
     return Container(
       height: 300,
       color: CupertinoColors.systemBackground.resolveFrom(context),
@@ -389,14 +397,14 @@ class _FormioCupertinoPickerSheet extends StatelessWidget {
               children: <Widget>[
                 CupertinoButton(
                   onPressed: () => Navigator.of(context).pop(false),
-                  child: Text(cancelLabel),
+                  child: Text(
+                    cancelLabel,
+                    style: buttonStyle.copyWith(fontWeight: FontWeight.w500),
+                  ),
                 ),
                 CupertinoButton(
                   onPressed: () => Navigator.of(context).pop(true),
-                  child: Text(
-                    doneLabel,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
+                  child: Text(doneLabel, style: buttonStyle),
                 ),
               ],
             ),
