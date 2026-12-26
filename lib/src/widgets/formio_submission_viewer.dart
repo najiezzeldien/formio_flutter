@@ -9,6 +9,7 @@ import '../core/formio_timezone.dart';
 import '../core/western_digits_normalizer.dart';
 import '../engine/formio_custom_function.dart';
 import '../engine/formio_expression_evaluator.dart';
+import '../engine/json_logic_evaluator.dart';
 import '../localization/formio_localizations.dart';
 import '../models/formio_component_schema.dart';
 import '../models/formio_schema.dart';
@@ -293,7 +294,11 @@ class FormioSubmissionViewer extends StatelessWidget {
         continue;
       }
 
-      final rawValue = data[node.key];
+      final rawValue = _resolveEffectiveViewerValue(
+        node,
+        data[node.key],
+        evaluator,
+      );
       final formatted = _formatSchemaValue(node, rawValue, loc);
       if (hideEmptyFields && formatted.isEmpty) continue;
 
@@ -394,6 +399,46 @@ class FormioSubmissionViewer extends StatelessWidget {
     }
     if (fields.isEmpty) return const <_ViewerEntry>[];
     return <_ViewerEntry>[_ViewerSectionEntry(title: '', children: fields)];
+  }
+
+  Object? _resolveEffectiveViewerValue(
+    FormioComponentSchema node,
+    Object? rawValue,
+    FormioExpressionEvaluator evaluator,
+  ) {
+    final isEmptyRaw =
+        rawValue == null || (rawValue is String && rawValue.trim().isEmpty);
+    if (!isEmptyRaw || node.calculateValue == null) return rawValue;
+
+    final calcRule = node.calculateValue;
+    Object? computed;
+    try {
+      if (calcRule is String && calcRule.trim().isNotEmpty) {
+        computed = evaluator.evaluateAssignment(calcRule, <String, Object?>{
+          'data': data,
+          'row': data,
+        });
+      } else if (calcRule is Map) {
+        computed = const JsonLogicEvaluator().evaluate(
+          calcRule,
+          <String, Object?>{'data': data, 'row': data, ...data},
+        );
+      }
+    } on Object {
+      return rawValue;
+    }
+
+    if (computed == null) return rawValue;
+    if (computed is double && (computed.isNaN || computed.isInfinite)) {
+      return rawValue;
+    }
+    if (hideEmptyFields) {
+      final str = computed.toString().trim();
+      if (str.isEmpty) return rawValue;
+      final dec = FormioDecimal.tryParse(computed);
+      if (dec != null && dec.isZero) return rawValue;
+    }
+    return computed;
   }
 
   String? _resolveAmountInWords(

@@ -24,6 +24,21 @@ class _RecordingNetworkAdapter implements FormioNetworkAdapter {
   }
 }
 
+class _RecordingFileAdapter implements FormioFileAdapter {
+  final List<FormioFileData> openedFiles = <FormioFileData>[];
+
+  @override
+  Future<List<FormioFileData>> pickFiles({
+    required FormioComponentSchema component,
+    required bool allowMultiple,
+  }) async => const <FormioFileData>[];
+
+  @override
+  Future<void> openFile(FormioFileData file) async {
+    openedFiles.add(file);
+  }
+}
+
 void main() {
   Widget wrapApp(Widget child) {
     return MaterialApp(
@@ -1170,6 +1185,146 @@ void main() {
         expect(controller.toSubmissionMap().containsKey('deptId'), isFalse);
         final rows = controller.getValue('handoverRows')! as List<Object?>;
         expect((rows.first! as Map<Object?, Object?>)['deptId'], equals(12));
+      },
+    );
+
+    testWidgets(
+      'readOnly mode skips unset remote selects, hydrates populated lazy selects, renders clickable clean file tiles without 0 B, and computes null totals in viewer',
+      (tester) async {
+        final networkAdapter = _RecordingNetworkAdapter((url, _) async {
+          if (url == 'https://example.com/api/Projects') {
+            return <String, Object?>{
+              'value': <Map<String, Object?>>[
+                <String, Object?>{'Id': 5, 'Name': 'مجمع دلمون'},
+              ],
+            };
+          }
+          if (url == 'https://example.com/api/UnusedCustomers') {
+            return <String, Object?>{
+              'value': <Map<String, Object?>>[
+                <String, Object?>{'Id': 1, 'Name': 'Unused'},
+              ],
+            };
+          }
+          return const <Object?>[];
+        });
+        final fileAdapter = _RecordingFileAdapter();
+
+        final schema = FormioSchema.fromJson(const <String, Object?>{
+          'components': <Map<String, Object?>>[
+            <String, Object?>{
+              'type': 'select',
+              'key': 'ProjectId',
+              'label': 'المشروع',
+              'dataSrc': 'url',
+              'lazyLoad': true,
+              'selectValues': 'value',
+              'valueProperty': 'Id',
+              'template': '<span>{{ item.Name }}</span>',
+              'data': <String, Object?>{
+                'url': 'https://example.com/api/Projects',
+              },
+            },
+            <String, Object?>{
+              'type': 'select',
+              'key': 'UnusedCustomerId',
+              'label': 'العميل',
+              'dataSrc': 'url',
+              'lazyLoad': false,
+              'selectValues': 'value',
+              'valueProperty': 'Id',
+              'template': '<span>{{ item.Name }}</span>',
+              'data': <String, Object?>{
+                'url': 'https://example.com/api/UnusedCustomers',
+              },
+            },
+            <String, Object?>{
+              'type': 'file',
+              'key': 'contractAttach',
+              'label': 'مرفق العقد',
+            },
+            <String, Object?>{
+              'type': 'datagrid',
+              'key': 'dataGrid',
+              'label': 'البنود',
+              'components': <Map<String, Object?>>[
+                <String, Object?>{
+                  'type': 'textfield',
+                  'key': 'value',
+                  'label': 'القيمة',
+                },
+              ],
+            },
+            <String, Object?>{
+              'type': 'number',
+              'key': 'total',
+              'label': 'الاجمالي',
+              'disabled': true,
+              'calculateValue': 'var sum=0; if(row.dataGrid&&row.dataGrid.length>0) for(var i=0;i<row.dataGrid.length;i++){ sum+=row.dataGrid[i].value?+row.dataGrid[i].value:0; } value=sum;',
+            },
+          ],
+        });
+
+        final submissionData = <String, Object?>{
+          'ProjectId': 5,
+          'contractAttach': <Map<String, Object?>>[
+            <String, Object?>{
+              'path': r'/myfiles/files/upload/1/202643230112500$$عقد_محمد_العزب.pdf',
+            },
+          ],
+          'dataGrid': <Map<String, Object?>>[
+            <String, Object?>{'value': '1,737.83'},
+          ],
+          'total': null,
+        };
+
+        final controller = FormioController(
+          schema: schema,
+          initialData: submissionData,
+          readOnly: true,
+          networkAdapter: networkAdapter,
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          wrapApp(
+            SingleChildScrollView(
+              child: Column(
+                children: <Widget>[
+                  FormioForm(
+                    controller: controller,
+                    fileAdapter: fileAdapter,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                  ),
+                  FormioSubmissionViewer(data: submissionData, schema: schema),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Only populated `ProjectId` was fetched; unset `UnusedCustomerId` was skipped in readOnly mode!
+        expect(
+          networkAdapter.requestedUrls,
+          equals(<String>['https://example.com/api/Projects']),
+        );
+        expect(find.text('مجمع دلمون'), findsWidgets);
+
+        // Server `$$` prefix stripped, no `0 B` subtitle shown, and tapping opens the file!
+        expect(find.text('عقد_محمد_العزب.pdf'), findsWidgets);
+        expect(find.text('0 B'), findsNothing);
+        await tester.tap(find.text('عقد_محمد_العزب.pdf').first);
+        await tester.pumpAndSettle();
+        expect(fileAdapter.openedFiles, hasLength(1));
+        expect(
+          fileAdapter.openedFiles.single.url,
+          r'/myfiles/files/upload/1/202643230112500$$عقد_محمد_العزب.pdf',
+        );
+
+        // Both FormioForm(readOnly: true) and FormioSubmissionViewer computed `1,737.83` from null `total`!
+        expect(find.text('1,737.83'), findsWidgets);
       },
     );
   });

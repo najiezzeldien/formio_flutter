@@ -19,13 +19,62 @@ class FormioFileData {
     final size = rawSize is num
         ? rawSize.toInt()
         : (int.tryParse(rawSize?.toString() ?? '') ?? 0);
+    final rawUrl =
+        (json['url'] ??
+                json['path'] ??
+                json['filePath'] ??
+                json['source'] ??
+                json['file'])
+            ?.toString()
+            .trim();
+    final url = (rawUrl != null && rawUrl.isNotEmpty && rawUrl != 'null')
+        ? rawUrl
+        : null;
+    final rawName =
+        (json['originalName'] ??
+                json['name'] ??
+                json['fileName'] ??
+                json['displayName'])
+            ?.toString()
+            .trim() ??
+        '';
+    final effectiveName = cleanFileName(
+      rawName.isNotEmpty ? rawName : (url ?? 'attachment'),
+    );
     return FormioFileData(
-      name: (json['originalName'] ?? json['name'] ?? 'attachment').toString(),
+      name: effectiveName,
       sizeBytes: size,
       mimeType: (json['type'] ?? 'application/octet-stream').toString(),
-      url: json['url']?.toString(),
+      url: url,
       storage: (json['storage'] ?? 'url').toString(),
     );
+  }
+
+  /// Creates a [FormioFileData] descriptor from a direct file URL or relative
+  /// server path string.
+  factory FormioFileData.fromUrlString(String rawUrl) {
+    final trimmed = rawUrl.trim();
+    return FormioFileData(
+      name: cleanFileName(trimmed),
+      sizeBytes: 0,
+      url: trimmed,
+      storage: trimmed.startsWith('data:') ? 'base64' : 'url',
+    );
+  }
+
+  /// Extracts a human-readable basename from [raw], stripping query parameters
+  /// and server `$$` timestamp/GUID prefixes when present.
+  static String cleanFileName(String raw) {
+    var text = raw.trim();
+    if (text.isEmpty) return 'attachment';
+    if (text.startsWith('data:')) return 'attachment';
+    if (text.contains(r'$$')) {
+      final tail = text.split(r'$$').last.trim();
+      if (tail.isNotEmpty) text = tail;
+    }
+    final lastSegment = text.split('/').last.split(r'\').last;
+    final clean = lastSegment.split('?').first.trim();
+    return clean.isNotEmpty ? clean : 'attachment';
   }
 
   /// Original user-visible filename (including extension).

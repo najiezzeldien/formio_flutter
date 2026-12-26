@@ -2,6 +2,12 @@
 
 All notable changes to `formio_kit` are documented in this file.
 
+## 1.0.7
+
+* **Read-only remote select zero-waste hydration (`FormioController`):** skipped unnecessary HTTP requests for unset `dataSrc: "url"` select components when `readOnly` is `true` while eagerly hydrating any pre-populated select value (including `lazyLoad: true` fields) so read-only forms render full option labels with minimal network traffic.
+* **Read-only & legacy file attachment polish (`FormioFileComponent`, `FormioFileData`):** normalized legacy file maps (`path`, `filePath`, `source`, `fileName`, `displayName`, server `$$` timestamp prefixes) and plain URL/JSON string payloads, suppressed misleading `0 B` subtitles when file byte size is omitted, added a trailing download/open indicator on clickable read-only file tiles, and rendered a clean read-only empty placeholder when no files are attached.
+* **Calculated-field fallback in `FormioSubmissionViewer`:** evaluated `calculateValue` (JavaScript and JSONLogic) when a calculated field's stored submission value is `null` or omitted (such as non-persistent totals or comma-formatted grid sums).
+
 ## 1.0.6
 
 * **On-demand `lazyLoad` & cascading `filter` / `refreshOn` remote selects (`FormioController`, `FormioComponentSchema`, `FormioChoiceComponent`):** deferred `dataSrc: "url"` HTTP requests for `lazyLoad: true` selects until the user opens the dropdown (unless an initial value requires label hydration), interpolated `{{ data.* }}` and `{{ row.* }}` tokens in `filter` and `data.url`, suppressed premature requests when dependent parent filter tokens are unset, and automatically invalidated or re-fetched dependent selects (honoring `clearOnRefresh`) whenever `refreshOn` or filter dependency fields change.

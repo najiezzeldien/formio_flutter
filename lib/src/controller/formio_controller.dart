@@ -1193,7 +1193,7 @@ class FormioController extends ChangeNotifier {
             ? (gridInitialPresence[node] ?? false)
             : _hasMeaningfulSelectSeed(slot.notifier.value.value);
 
-        if (node.lazyLoad && !hasInitialValue) {
+        if ((node.lazyLoad || readOnly) && !hasInitialValue) {
           continue;
         }
 

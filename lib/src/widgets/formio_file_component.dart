@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/western_digits_normalizer.dart';
@@ -29,17 +31,48 @@ class FormioFileComponent extends StatelessWidget {
   final bool suppressChrome;
 
   static List<FormioFileData> _parseFiles(Object? raw) {
+    if (raw == null) return const <FormioFileData>[];
+    if (raw is FormioFileData) return <FormioFileData>[raw];
+    if (raw is Map) {
+      final entry = FormioFileData.fromJson(
+        raw.map((k, v) => MapEntry<String, Object?>(k.toString(), v)),
+      );
+      return (entry.url != null && entry.url!.isNotEmpty)
+          ? <FormioFileData>[entry]
+          : const <FormioFileData>[];
+    }
+    if (raw is String) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty ||
+          trimmed == 'null' ||
+          trimmed == '[]' ||
+          trimmed == '{}') {
+        return const <FormioFileData>[];
+      }
+      if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+        try {
+          return _parseFiles(jsonDecode(trimmed));
+        } on FormatException {
+          return const <FormioFileData>[];
+        }
+      }
+      return <FormioFileData>[FormioFileData.fromUrlString(trimmed)];
+    }
     if (raw is List) {
       final parsed = <FormioFileData>[];
       for (final item in raw) {
         if (item is FormioFileData) {
           parsed.add(item);
         } else if (item is Map) {
-          parsed.add(
-            FormioFileData.fromJson(
-              item.map((k, v) => MapEntry<String, Object?>(k.toString(), v)),
-            ),
+          final entry = FormioFileData.fromJson(
+            item.map((k, v) => MapEntry<String, Object?>(k.toString(), v)),
           );
+          if (entry.url != null || entry.name != 'attachment') {
+            parsed.add(entry);
+          }
+        } else if (item is String) {
+          final sub = _parseFiles(item);
+          parsed.addAll(sub);
         }
       }
       return parsed;
@@ -90,7 +123,9 @@ class FormioFileComponent extends StatelessWidget {
                   theme: theme,
                   label: promptLabel,
                   onTap: canPick ? _pickFiles : null,
-                ),
+                )
+        else if (files.isEmpty)
+          _FormioReadOnlyEmptyFileBox(theme: theme),
         if (files.isNotEmpty) ...<Widget>[
           if (!contextData.isReadOnly) const SizedBox(height: 8),
           for (var i = 0; i < files.length; i++)
@@ -283,11 +318,12 @@ class _FormioAttachedFileTile extends StatelessWidget {
                           isReadOnly: false,
                         ),
                       ),
-                      Text(
-                        _formatBytes(file.sizeBytes),
-                        textDirection: TextDirection.ltr,
-                        style: theme.effectiveDescriptionTextStyle(context),
-                      ),
+                      if (file.sizeBytes > 0)
+                        Text(
+                          _formatBytes(file.sizeBytes),
+                          textDirection: TextDirection.ltr,
+                          style: theme.effectiveDescriptionTextStyle(context),
+                        ),
                     ],
                   ),
                 ),
@@ -300,11 +336,43 @@ class _FormioAttachedFileTile extends StatelessWidget {
                       size: 19,
                       color: theme.resolveErrorColor(context),
                     ),
+                  )
+                else if (onOpen != null)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 8),
+                    child: Icon(
+                      Icons.download_rounded,
+                      size: 18,
+                      color: theme.resolvePrimaryColor(context),
+                    ),
                   ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _FormioReadOnlyEmptyFileBox extends StatelessWidget {
+  const _FormioReadOnlyEmptyFileBox({required this.theme});
+
+  final FormioThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(theme.inputBorderRadius);
+    return Container(
+      padding: theme.contentPadding,
+      decoration: BoxDecoration(
+        color: theme.resolveDisabledFillColor(context),
+        borderRadius: radius,
+        border: Border.all(color: theme.resolveBorderColor(context)),
+      ),
+      child: Text(
+        '—',
+        style: theme.effectiveInputTextStyle(context, isReadOnly: true),
       ),
     );
   }
