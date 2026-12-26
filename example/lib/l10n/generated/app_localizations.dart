@@ -149,26 +149,86 @@ abstract class ExampleLocalizations {
   /// No description provided for @enterpriseBanner.
   ///
   /// In en, this message translates to:
-  /// **'Live O(1) reactive form: JSONLogic conditional fields, SAR/LYD exact FormioDecimal VAT math, remote select adapter, DataGrid, file attachment, and SVG signature pad.'**
+  /// **'Live O(1) reactive form: JSONLogic & Form.io logic rules, cascading lazyLoad remote selects, calendar textfields, exact FormioDecimal SAR VAT, DataGrid, files, and SVG signature.'**
   String get enterpriseBanner;
 
   /// No description provided for @wizardBanner.
   ///
   /// In en, this message translates to:
-  /// **'Multi-step Form.io Wizard with per-step validation, progress bar, Western numerals (0123456789), and automatic scroll-to-first-error.'**
+  /// **'Multi-step Form.io Wizard with per-step validation, SAR & 3-decimal LYD presets, survey matrix, Western numerals (0123456789), and automatic scroll-to-first-error.'**
   String get wizardBanner;
 
   /// No description provided for @customBanner.
   ///
   /// In en, this message translates to:
-  /// **'Design-System override via FormioComponentRegistry: custom star-rating widget and segmented priority cards using the exact same Form.io JSON schema.'**
+  /// **'Universal Design-System tokens (FormioThemeData) + FormioComponentRegistry: switch dropdown, radio, DataGrid, file, and gradient panel styles live.'**
   String get customBanner;
 
   /// No description provided for @viewerBanner.
   ///
   /// In en, this message translates to:
-  /// **'Zero-Latency FormioSubmissionViewer: toggle between raw Fallback mode (before schema arrives) and Schema-enriched mode, or edit the JSON schema live.'**
+  /// **'Zero-Latency FormioSubmissionViewer: toggle between raw Fallback mode and Schema-enriched mode (with calculated-field fallback & Tafqeet), or edit JSON live.'**
   String get viewerBanner;
+
+  /// No description provided for @modeEditable.
+  ///
+  /// In en, this message translates to:
+  /// **'Editable form'**
+  String get modeEditable;
+
+  /// No description provided for @modeReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only preview'**
+  String get modeReadOnly;
+
+  /// No description provided for @styleSelectAnchored.
+  ///
+  /// In en, this message translates to:
+  /// **'Anchored select'**
+  String get styleSelectAnchored;
+
+  /// No description provided for @styleSelectSheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom-sheet select'**
+  String get styleSelectSheet;
+
+  /// No description provided for @styleGridTable.
+  ///
+  /// In en, this message translates to:
+  /// **'Table grid'**
+  String get styleGridTable;
+
+  /// No description provided for @styleGridCards.
+  ///
+  /// In en, this message translates to:
+  /// **'Card grid'**
+  String get styleGridCards;
+
+  /// No description provided for @stylePresetDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'M3 Default'**
+  String get stylePresetDefault;
+
+  /// No description provided for @stylePresetGradient.
+  ///
+  /// In en, this message translates to:
+  /// **'Gradient Enterprise'**
+  String get stylePresetGradient;
+
+  /// No description provided for @styleFileDropzone.
+  ///
+  /// In en, this message translates to:
+  /// **'Dropzone file'**
+  String get styleFileDropzone;
+
+  /// No description provided for @styleFileButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Button file'**
+  String get styleFileButton;
 
   /// No description provided for @showWithSchema.
   ///

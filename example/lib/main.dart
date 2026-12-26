@@ -18,8 +18,9 @@ void main() {
 
 /// Root interactive studio demonstrating `formio_kit` capabilities across
 /// Arabic (`RTL`) and English (`LTR`), Light/Dark themes, Material/Cupertino
-/// adaptation, virtualized slivers, multi-step wizards, custom component
-/// registries, and zero-latency submission viewing.
+/// adaptation, universal `FormioThemeData` presentation modes, virtualized
+/// slivers, multi-step wizards, custom component registries, read-only form
+/// hydration, and zero-latency submission viewing.
 class FormioShowcaseApp extends StatefulWidget {
   /// Creates the `formio_kit` showcase studio application.
   const FormioShowcaseApp({super.key});
@@ -118,7 +119,15 @@ class _StudioHomeScreen extends StatefulWidget {
 class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   final ValueNotifier<int> _tabIndex = ValueNotifier<int>(0);
   final Set<int> _visitedTabs = <int>{0};
+  bool _enterpriseReadOnly = false;
   bool _viewerUsesSchema = true;
+  FormioSelectPresentation _customSelectMode =
+      FormioSelectPresentation.anchored;
+  FormioDataGridPresentation _customGridMode =
+      FormioDataGridPresentation.adaptive;
+  FormioFilePresentation _customFileMode = FormioFilePresentation.dropzone;
+  bool _useGradientPreset = false;
+
   late final TextEditingController _liveJsonController;
   late final DemoEnvironmentAdapters _adapters;
   final ValueNotifier<int?> _draftFieldCount = ValueNotifier<int?>(null);
@@ -242,18 +251,77 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
       );
   }
 
+  void _selectTab(int index) {
+    _visitedTabs.add(index);
+    _tabIndex.value = index;
+  }
+
+  void _applyLivePlaygroundJson() {
+    final loc = ExampleLocalizations.of(context)!;
+    try {
+      final parsed = FormioSchema.fromJsonString(_liveJsonController.text);
+      setState(() => _customPlaygroundSchema = parsed);
+    } on FormatException {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(loc.invalidJsonMessage)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final loc = ExampleLocalizations.of(context)!;
     final lang = widget.locale.languageCode;
     final baseTheme = FormioThemeData.fromMaterialTheme(Theme.of(context))
         .copyWith(visualStyle: widget.visualStyle);
+
     final tabs = <Widget>[
-      _buildEnterpriseSliverTab(loc, lang),
-      _buildWizardTab(loc, lang),
-      _buildCustomRegistryTab(loc, lang),
-      _buildViewerAndPlaygroundTab(loc, lang),
+      _EnterpriseStudioTab(
+        bannerText: loc.enterpriseBanner,
+        editableLabel: loc.modeEditable,
+        readOnlyLabel: loc.modeReadOnly,
+        isReadOnly: _enterpriseReadOnly,
+        onReadOnlyChanged: (val) => setState(() => _enterpriseReadOnly = val),
+        schema: DemoSchemas.enterpriseSchema(lang),
+        adapters: _adapters,
+        onDraftChanged: (draft) => _draftFieldCount.value = draft.length,
+        onValidationFailed: _showValidationSnackBar,
+        onSubmit: _showSubmissionDialog,
+      ),
+      _WizardStudioTab(
+        bannerText: loc.wizardBanner,
+        schema: DemoSchemas.wizardSchema(lang),
+        onValidationFailed: _showValidationSnackBar,
+        onSubmit: _showSubmissionDialog,
+      ),
+      _CustomDesignStudioTab(
+        loc: loc,
+        baseTheme: baseTheme,
+        schema: DemoSchemas.customRegistrySchema(lang),
+        adapters: _adapters,
+        selectMode: _customSelectMode,
+        gridMode: _customGridMode,
+        fileMode: _customFileMode,
+        useGradientPreset: _useGradientPreset,
+        onSelectModeChanged: (m) => setState(() => _customSelectMode = m),
+        onGridModeChanged: (m) => setState(() => _customGridMode = m),
+        onFileModeChanged: (m) => setState(() => _customFileMode = m),
+        onGradientPresetChanged: (v) => setState(() => _useGradientPreset = v),
+        onValidationFailed: _showValidationSnackBar,
+        onSubmit: _showSubmissionDialog,
+      ),
+      _ViewerPlaygroundStudioTab(
+        loc: loc,
+        lang: lang,
+        viewerUsesSchema: _viewerUsesSchema,
+        onViewerModeChanged: (v) => setState(() => _viewerUsesSchema = v),
+        lastSubmittedPayload: _lastSubmittedPayload,
+        liveJsonController: _liveJsonController,
+        customPlaygroundSchema: _customPlaygroundSchema,
+        onApplyPlaygroundSchema: _applyLivePlaygroundJson,
+        onSubmitPlayground: _showSubmissionDialog,
+      ),
     ];
+
     final destinations = <NavigationDestination>[
       NavigationDestination(
         icon: const Icon(Icons.assignment_outlined),
@@ -373,13 +441,16 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
       ),
     );
   }
+}
 
-  void _selectTab(int index) {
-    _visitedTabs.add(index);
-    _tabIndex.value = index;
-  }
+class _StudioInfoBanner extends StatelessWidget {
+  const _StudioInfoBanner({required this.message, required this.icon});
 
-  Widget _buildInfoBanner(String message, IconData icon) {
+  final String message;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 4),
@@ -405,47 +476,181 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
       ),
     );
   }
+}
 
-  Widget _buildEnterpriseSliverTab(ExampleLocalizations loc, String lang) {
-    final schema = DemoSchemas.enterpriseSchema(lang);
+class _EnterpriseStudioTab extends StatelessWidget {
+  const _EnterpriseStudioTab({
+    required this.bannerText,
+    required this.editableLabel,
+    required this.readOnlyLabel,
+    required this.isReadOnly,
+    required this.onReadOnlyChanged,
+    required this.schema,
+    required this.adapters,
+    required this.onDraftChanged,
+    required this.onValidationFailed,
+    required this.onSubmit,
+  });
+
+  final String bannerText;
+  final String editableLabel;
+  final String readOnlyLabel;
+  final bool isReadOnly;
+  final ValueChanged<bool> onReadOnlyChanged;
+  final FormioSchema schema;
+  final DemoEnvironmentAdapters adapters;
+  final ValueChanged<Map<String, Object?>> onDraftChanged;
+  final ValueChanged<List<String>> onValidationFailed;
+  final ValueChanged<Map<String, Object?>> onSubmit;
+
+  @override
+  Widget build(BuildContext context) {
     return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: <Widget>[
         SliverToBoxAdapter(
-          child: _buildInfoBanner(loc.enterpriseBanner, Icons.bolt_rounded),
+          child: _StudioInfoBanner(
+            message: bannerText,
+            icon: Icons.bolt_rounded,
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 4),
+            child: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: <ButtonSegment<bool>>[
+                ButtonSegment<bool>(
+                  value: false,
+                  icon: const Icon(Icons.edit_note_rounded, size: 18),
+                  label: Text(editableLabel),
+                ),
+                ButtonSegment<bool>(
+                  value: true,
+                  icon: const Icon(Icons.lock_outline_rounded, size: 18),
+                  label: Text(readOnlyLabel),
+                ),
+              ],
+              selected: <bool>{isReadOnly},
+              onSelectionChanged: (s) => onReadOnlyChanged(s.first),
+            ),
+          ),
         ),
         FormioForm.sliver(
+          key: ValueKey<bool>(isReadOnly),
           schema: schema,
+          readOnly: isReadOnly,
+          initialData: isReadOnly
+              ? DemoSchemas.sampleSubmissionData
+              : const <String, Object?>{},
           timezone: FormioTimezone.asiaRiyadh,
-          networkAdapter: _adapters,
-          fileAdapter: _adapters,
-          onDraftChanged: (draft) => _draftFieldCount.value = draft.length,
-          onValidationFailed: _showValidationSnackBar,
-          onSubmit: _showSubmissionDialog,
+          networkAdapter: adapters,
+          fileAdapter: adapters,
+          onDraftChanged: onDraftChanged,
+          onValidationFailed: onValidationFailed,
+          onSubmit: onSubmit,
         ),
       ],
     );
   }
+}
 
-  Widget _buildWizardTab(ExampleLocalizations loc, String lang) {
-    final schema = DemoSchemas.wizardSchema(lang);
+class _WizardStudioTab extends StatelessWidget {
+  const _WizardStudioTab({
+    required this.bannerText,
+    required this.schema,
+    required this.onValidationFailed,
+    required this.onSubmit,
+  });
+
+  final String bannerText;
+  final FormioSchema schema;
+  final ValueChanged<List<String>> onValidationFailed;
+  final ValueChanged<Map<String, Object?>> onSubmit;
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
       children: <Widget>[
-        _buildInfoBanner(loc.wizardBanner, Icons.account_tree_outlined),
+        _StudioInfoBanner(
+          message: bannerText,
+          icon: Icons.account_tree_outlined,
+        ),
         Expanded(
           child: FormioForm(
             schema: schema,
             timezone: FormioTimezone.asiaRiyadh,
-            onValidationFailed: _showValidationSnackBar,
-            onSubmit: _showSubmissionDialog,
+            onValidationFailed: onValidationFailed,
+            onSubmit: onSubmit,
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _buildCustomRegistryTab(ExampleLocalizations loc, String lang) {
-    final schema = DemoSchemas.customRegistrySchema(lang);
+class _CustomDesignStudioTab extends StatelessWidget {
+  const _CustomDesignStudioTab({
+    required this.loc,
+    required this.baseTheme,
+    required this.schema,
+    required this.adapters,
+    required this.selectMode,
+    required this.gridMode,
+    required this.fileMode,
+    required this.useGradientPreset,
+    required this.onSelectModeChanged,
+    required this.onGridModeChanged,
+    required this.onFileModeChanged,
+    required this.onGradientPresetChanged,
+    required this.onValidationFailed,
+    required this.onSubmit,
+  });
+
+  final ExampleLocalizations loc;
+  final FormioThemeData baseTheme;
+  final FormioSchema schema;
+  final DemoEnvironmentAdapters adapters;
+  final FormioSelectPresentation selectMode;
+  final FormioDataGridPresentation gridMode;
+  final FormioFilePresentation fileMode;
+  final bool useGradientPreset;
+  final ValueChanged<FormioSelectPresentation> onSelectModeChanged;
+  final ValueChanged<FormioDataGridPresentation> onGridModeChanged;
+  final ValueChanged<FormioFilePresentation> onFileModeChanged;
+  final ValueChanged<bool> onGradientPresetChanged;
+  final ValueChanged<List<String>> onValidationFailed;
+  final ValueChanged<Map<String, Object?>> onSubmit;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final customizedTheme = baseTheme.copyWith(
+      selectPresentation: selectMode,
+      dataGridPresentation: gridMode,
+      filePresentation: fileMode,
+      primaryColor: useGradientPreset ? const Color(0xFF0284C7) : null,
+      panelHeaderGradient: useGradientPreset
+          ? LinearGradient(
+              colors: isDark
+                  ? const <Color>[Color(0xFF0F2942), Color(0xFF0B1F33)]
+                  : const <Color>[Color(0xFFEEF5FB), Color(0xFFE0EFFA)],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            )
+          : null,
+      panelHeaderAccentBorder: useGradientPreset
+          ? const BorderDirectional(
+              start: BorderSide(color: Color(0xFF0284C7), width: 4),
+            )
+          : null,
+      primaryButtonGradient: useGradientPreset
+          ? const LinearGradient(
+              colors: <Color>[Color(0xFF0284C7), Color(0xFF0369A1)],
+            )
+          : null,
+    );
+
     final customRegistry = FormioComponentRegistry.defaults
         .withKeyBuilder(
           'satisfactionRating',
@@ -473,28 +678,117 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
           );
         });
 
-    return Column(
+    return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsetsDirectional.only(bottom: 24),
       children: <Widget>[
-        _buildInfoBanner(loc.customBanner, Icons.palette_outlined),
-        Expanded(
-          child: FormioForm(
-            schema: schema,
-            registry: customRegistry,
-            onValidationFailed: _showValidationSnackBar,
-            onSubmit: _showSubmissionDialog,
+        _StudioInfoBanner(
+          message: loc.customBanner,
+          icon: Icons.palette_outlined,
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 4),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              ChoiceChip(
+                label: Text(
+                  selectMode == FormioSelectPresentation.anchored
+                      ? loc.styleSelectAnchored
+                      : loc.styleSelectSheet,
+                ),
+                selected: selectMode == FormioSelectPresentation.bottomSheet,
+                onSelected: (_) => onSelectModeChanged(
+                  selectMode == FormioSelectPresentation.anchored
+                      ? FormioSelectPresentation.bottomSheet
+                      : FormioSelectPresentation.anchored,
+                ),
+              ),
+              ChoiceChip(
+                label: Text(
+                  gridMode == FormioDataGridPresentation.cards
+                      ? loc.styleGridCards
+                      : loc.styleGridTable,
+                ),
+                selected: gridMode == FormioDataGridPresentation.cards,
+                onSelected: (_) => onGridModeChanged(
+                  gridMode == FormioDataGridPresentation.cards
+                      ? FormioDataGridPresentation.table
+                      : FormioDataGridPresentation.cards,
+                ),
+              ),
+              ChoiceChip(
+                label: Text(
+                  fileMode == FormioFilePresentation.dropzone
+                      ? loc.styleFileDropzone
+                      : loc.styleFileButton,
+                ),
+                selected: fileMode == FormioFilePresentation.button,
+                onSelected: (_) => onFileModeChanged(
+                  fileMode == FormioFilePresentation.dropzone
+                      ? FormioFilePresentation.button
+                      : FormioFilePresentation.dropzone,
+                ),
+              ),
+              ChoiceChip(
+                label: Text(
+                  useGradientPreset
+                      ? loc.stylePresetGradient
+                      : loc.stylePresetDefault,
+                ),
+                selected: useGradientPreset,
+                onSelected: onGradientPresetChanged,
+              ),
+            ],
           ),
+        ),
+        FormioForm(
+          schema: schema,
+          theme: customizedTheme,
+          registry: customRegistry,
+          fileAdapter: adapters,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          onValidationFailed: onValidationFailed,
+          onSubmit: onSubmit,
         ),
       ],
     );
   }
+}
 
-  Widget _buildViewerAndPlaygroundTab(ExampleLocalizations loc, String lang) {
+class _ViewerPlaygroundStudioTab extends StatelessWidget {
+  const _ViewerPlaygroundStudioTab({
+    required this.loc,
+    required this.lang,
+    required this.viewerUsesSchema,
+    required this.onViewerModeChanged,
+    required this.lastSubmittedPayload,
+    required this.liveJsonController,
+    required this.customPlaygroundSchema,
+    required this.onApplyPlaygroundSchema,
+    required this.onSubmitPlayground,
+  });
+
+  final ExampleLocalizations loc;
+  final String lang;
+  final bool viewerUsesSchema;
+  final ValueChanged<bool> onViewerModeChanged;
+  final Map<String, Object?> lastSubmittedPayload;
+  final TextEditingController liveJsonController;
+  final FormioSchema? customPlaygroundSchema;
+  final VoidCallback onApplyPlaygroundSchema;
+  final ValueChanged<Map<String, Object?>> onSubmitPlayground;
+
+  @override
+  Widget build(BuildContext context) {
     final enterpriseSchema = DemoSchemas.enterpriseSchema(lang);
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsetsDirectional.only(bottom: 24),
       children: <Widget>[
-        _buildInfoBanner(loc.viewerBanner, Icons.speed_rounded),
+        _StudioInfoBanner(message: loc.viewerBanner, icon: Icons.speed_rounded),
         Padding(
           padding: const EdgeInsetsDirectional.symmetric(
             horizontal: 16,
@@ -514,9 +808,8 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
                 label: Text(loc.showRawFallback),
               ),
             ],
-            selected: <bool>{_viewerUsesSchema},
-            onSelectionChanged: (s) =>
-                setState(() => _viewerUsesSchema = s.first),
+            selected: <bool>{viewerUsesSchema},
+            onSelectionChanged: (s) => onViewerModeChanged(s.first),
           ),
         ),
         FormioSubmissionViewer(
@@ -524,11 +817,12 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
             horizontal: 16,
             vertical: 8,
           ),
-          data: _lastSubmittedPayload,
-          schema: _viewerUsesSchema ? enterpriseSchema : null,
+          data: lastSubmittedPayload,
+          schema: viewerUsesSchema ? enterpriseSchema : null,
           showCurrencyInWords: true,
           optionOverrides: <String, List<FormioSelectOption>>{
             'department': DemoSchemas.departmentOptions(lang),
+            'team': DemoSchemas.teamOptionsForDepartment('', lang),
           },
           timezone: FormioTimezone.asiaRiyadh,
         ),
@@ -550,7 +844,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
         Padding(
           padding: const EdgeInsetsDirectional.all(16),
           child: TextField(
-            controller: _liveJsonController,
+            controller: liveJsonController,
             textDirection: TextDirection.ltr,
             maxLines: 10,
             style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5),
@@ -564,30 +858,19 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
         Padding(
           padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
           child: FilledButton.icon(
-            onPressed: () {
-              try {
-                final parsed = FormioSchema.fromJsonString(
-                  _liveJsonController.text,
-                );
-                setState(() => _customPlaygroundSchema = parsed);
-              } on FormatException {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(loc.invalidJsonMessage)));
-              }
-            },
+            onPressed: onApplyPlaygroundSchema,
             icon: const Icon(Icons.play_arrow_rounded),
             label: Text(loc.applySchemaButton),
           ),
         ),
-        if (_customPlaygroundSchema != null)
+        if (customPlaygroundSchema != null)
           FormioForm(
-            key: ValueKey<int>(_customPlaygroundSchema.hashCode),
-            schema: _customPlaygroundSchema,
+            key: ValueKey<int>(customPlaygroundSchema.hashCode),
+            schema: customPlaygroundSchema,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             showDefaultSubmitButton: true,
-            onSubmit: _showSubmissionDialog,
+            onSubmit: onSubmitPlayground,
           ),
       ],
     );

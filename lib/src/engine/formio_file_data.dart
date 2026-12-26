@@ -62,19 +62,20 @@ class FormioFileData {
     );
   }
 
-  /// Extracts a human-readable basename from [raw], stripping query parameters
-  /// and server `$$` timestamp/GUID prefixes when present.
+  /// Extracts a human-readable basename from [raw], stripping query/fragment
+  /// parameters first and then removing server `$$` timestamp/GUID prefixes
+  /// when present on the filename itself.
   static String cleanFileName(String raw) {
-    var text = raw.trim();
+    final text = raw.trim();
     if (text.isEmpty) return 'attachment';
     if (text.startsWith('data:')) return 'attachment';
-    if (text.contains(r'$$')) {
-      final tail = text.split(r'$$').last.trim();
-      if (tail.isNotEmpty) text = tail;
+    final withoutQuery = text.split('?').first.split('#').first.trim();
+    var basename = withoutQuery.split('/').last.split(r'\').last.trim();
+    if (basename.contains(r'$$')) {
+      final tail = basename.split(r'$$').last.trim();
+      if (tail.isNotEmpty) basename = tail;
     }
-    final lastSegment = text.split('/').last.split(r'\').last;
-    final clean = lastSegment.split('?').first.trim();
-    return clean.isNotEmpty ? clean : 'attachment';
+    return basename.isNotEmpty ? basename : 'attachment';
   }
 
   /// Original user-visible filename (including extension).

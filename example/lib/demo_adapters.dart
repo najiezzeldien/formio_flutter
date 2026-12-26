@@ -26,8 +26,21 @@ class DemoEnvironmentAdapters
     required FormioComponentSchema component,
     Map<String, String> headers = const <String, String>{},
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 220));
-    return DemoSchemas.departmentOptions(resolveLanguageCode())
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+    final lang = resolveLanguageCode();
+    final uri = Uri.tryParse(url);
+    if (uri != null && uri.path.endsWith('/teams')) {
+      final dept = uri.queryParameters['dept'] ?? '';
+      return DemoSchemas.teamOptionsForDepartment(dept, lang)
+          .map(
+            (option) => <String, Object?>{
+              'id': option.value,
+              'name': option.label,
+            },
+          )
+          .toList(growable: false);
+    }
+    return DemoSchemas.departmentOptions(lang)
         .map(
           (option) => <String, Object?>{
             'id': option.value,

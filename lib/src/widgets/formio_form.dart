@@ -11,6 +11,7 @@ import '../models/formio_component_schema.dart';
 import '../models/formio_schema.dart';
 import '../registry/formio_component_build_context.dart';
 import '../registry/formio_component_registry.dart';
+import '../theme/formio_style_scope.dart';
 import '../theme/formio_theme.dart';
 import '../theme/formio_theme_data.dart';
 import 'formio_choice_component.dart';

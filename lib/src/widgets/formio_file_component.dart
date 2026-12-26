@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/western_digits_normalizer.dart';
 import '../engine/formio_file_data.dart';
 import '../registry/formio_component_build_context.dart';
-import '../theme/formio_presentation_styles.dart';
+import '../theme/formio_file_presentation.dart';
 import '../theme/formio_theme_data.dart';
 import 'formio_field_chrome.dart';
 

@@ -25,10 +25,10 @@ light / dark theme, and adaptive / Cupertino visual style at runtime.
 
 | Tab | Source | Highlights |
 | :--- | :--- | :--- |
-| **Enterprise** | [`demo_schemas.dart`](lib/demo_schemas.dart) → `enterpriseSchema` | Virtualized `FormioForm.sliver`, remote `select` through `FormioNetworkAdapter`, JSONLogic conditional field, exact SAR VAT via `calculateValue`, `datagrid`, `file` via `FormioFileAdapter`, vector `signature`, debounced draft auto-save. |
-| **Wizard** | `wizardSchema` | Multi-page `display: "wizard"` with progress bar, per-step validation, step chips, and automatic scroll to the first invalid field. |
-| **Custom UI** | [`star_rating_field.dart`](lib/star_rating_field.dart) + `customRegistrySchema` | `FormioComponentRegistry.withKeyBuilder` swaps individual fields (custom star rating and segmented priority picker) while keeping validation, conditionals, and `O(1)` state binding. |
-| **Viewer & JSON** | [`main.dart`](lib/main.dart) | Zero-latency `FormioSubmissionViewer` (raw fallback vs. schema-enriched mode, option labels, Tafqeet amount-in-words) plus a live JSON playground with multi-line JavaScript, `moment(...)`, and `tafqeet(...)` expressions. |
+| **Enterprise** | [`demo_schemas.dart`](lib/demo_schemas.dart) → `enterpriseSchema` | Virtualized `FormioForm.sliver`, live **Editable vs. Read-Only** mode switch, remote `select` + cascading **`lazyLoad: true` + `filter` + `refreshOn`** sub-team select via `FormioNetworkAdapter`, Flatpickr `widget.type: "calendar"` textfield with HTML icon affix extraction, Form.io dynamic `logic` rule, JSONLogic conditional field, exact SAR VAT via `calculateValue`, `datagrid`, clickable `file` attachments via `FormioFileAdapter`, vector `signature`, and debounced draft auto-save. |
+| **Wizard** | `wizardSchema` | Multi-page `display: "wizard"` with progress bar, SAR (2-decimal) & LYD (3-decimal) currency presets, `survey` evaluation matrix, per-step validation, step chips, and automatic scroll to the first invalid field. |
+| **Custom UI** | [`star_rating_field.dart`](lib/star_rating_field.dart) + `customRegistrySchema` | Interactive **`FormioThemeData` live switcher** (`Anchored` vs. `Bottom-Sheet` selects, `Table` vs. `Card` DataGrids, `Dropzone` vs. `Button` file uploaders, and `M3 Default` vs. `Gradient Enterprise` panel headers/buttons) combined with `FormioComponentRegistry.withKeyBuilder` custom widgets. |
+| **Viewer & JSON** | [`main.dart`](lib/main.dart) | Zero-latency `FormioSubmissionViewer` (raw fallback vs. schema-enriched mode, multi-pass calculated-field fallback, option labels, bilingual Tafqeet amount-in-words) plus a live JSON playground with multi-line JavaScript, `moment(...)`, and `tafqeet(...)` expressions. |
 
 ## Minimal integration
 

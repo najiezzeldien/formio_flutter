@@ -35,19 +35,49 @@ class ExampleLocalizationsEn extends ExampleLocalizations {
 
   @override
   String get enterpriseBanner =>
-      'Live O(1) reactive form: JSONLogic conditional fields, SAR/LYD exact FormioDecimal VAT math, remote select adapter, DataGrid, file attachment, and SVG signature pad.';
+      'Live O(1) reactive form: JSONLogic & Form.io logic rules, cascading lazyLoad remote selects, calendar textfields, exact FormioDecimal SAR VAT, DataGrid, files, and SVG signature.';
 
   @override
   String get wizardBanner =>
-      'Multi-step Form.io Wizard with per-step validation, progress bar, Western numerals (0123456789), and automatic scroll-to-first-error.';
+      'Multi-step Form.io Wizard with per-step validation, SAR & 3-decimal LYD presets, survey matrix, Western numerals (0123456789), and automatic scroll-to-first-error.';
 
   @override
   String get customBanner =>
-      'Design-System override via FormioComponentRegistry: custom star-rating widget and segmented priority cards using the exact same Form.io JSON schema.';
+      'Universal Design-System tokens (FormioThemeData) + FormioComponentRegistry: switch dropdown, radio, DataGrid, file, and gradient panel styles live.';
 
   @override
   String get viewerBanner =>
-      'Zero-Latency FormioSubmissionViewer: toggle between raw Fallback mode (before schema arrives) and Schema-enriched mode, or edit the JSON schema live.';
+      'Zero-Latency FormioSubmissionViewer: toggle between raw Fallback mode and Schema-enriched mode (with calculated-field fallback & Tafqeet), or edit JSON live.';
+
+  @override
+  String get modeEditable => 'Editable form';
+
+  @override
+  String get modeReadOnly => 'Read-only preview';
+
+  @override
+  String get styleSelectAnchored => 'Anchored select';
+
+  @override
+  String get styleSelectSheet => 'Bottom-sheet select';
+
+  @override
+  String get styleGridTable => 'Table grid';
+
+  @override
+  String get styleGridCards => 'Card grid';
+
+  @override
+  String get stylePresetDefault => 'M3 Default';
+
+  @override
+  String get stylePresetGradient => 'Gradient Enterprise';
+
+  @override
+  String get styleFileDropzone => 'Dropzone file';
+
+  @override
+  String get styleFileButton => 'Button file';
 
   @override
   String get showWithSchema => 'With schema';

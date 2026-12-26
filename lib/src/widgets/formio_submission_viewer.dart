@@ -15,6 +15,7 @@ import '../models/formio_component_schema.dart';
 import '../models/formio_schema.dart';
 import '../models/formio_select_option.dart';
 import '../models/formio_viewer_field_data.dart';
+import '../theme/formio_style_scope.dart';
 import '../theme/formio_theme.dart';
 import '../theme/formio_theme_data.dart';
 
@@ -185,8 +186,18 @@ class FormioSubmissionViewer extends StatelessWidget {
       customFunctions: customFunctions,
     );
 
-    final entries = schema != null && schema!.components.isNotEmpty
-        ? _collectSchemaEntries(schema!.components, loc, evaluator, <String>{})
+    final hasSchema = schema != null && schema!.components.isNotEmpty;
+    final effectiveData = hasSchema
+        ? _hydrateViewerData(schema!.components, data, evaluator)
+        : data;
+    final entries = hasSchema
+        ? _collectSchemaEntries(
+            schema!.components,
+            effectiveData,
+            loc,
+            evaluator,
+            <String>{},
+          )
         : _collectFallbackEntries(data, loc);
 
     return FormioStyleScope(
@@ -205,15 +216,17 @@ class FormioSubmissionViewer extends StatelessWidget {
 
   bool _isNodeVisible(
     FormioComponentSchema node,
+    Map<String, Object?> effectiveData,
     FormioExpressionEvaluator evaluator,
   ) {
     if (node.hidden || node.type == 'hidden') return false;
     if (!respectConditionals) return true;
-    return node.conditional.isVisible(data, evaluator: evaluator);
+    return node.conditional.isVisible(effectiveData, evaluator: evaluator);
   }
 
   List<_ViewerEntry> _collectSchemaEntries(
     List<FormioComponentSchema> nodes,
+    Map<String, Object?> effectiveData,
     FormioLocalizations loc,
     FormioExpressionEvaluator evaluator,
     Set<String> renderedInputKeys,
@@ -223,7 +236,7 @@ class FormioSubmissionViewer extends StatelessWidget {
     for (final node in nodes) {
       if (node.type == 'button' ||
           hiddenSystemKeys.contains(node.key) ||
-          !_isNodeVisible(node, evaluator)) {
+          !_isNodeVisible(node, effectiveData, evaluator)) {
         continue;
       }
 
@@ -233,6 +246,7 @@ class FormioSubmissionViewer extends StatelessWidget {
           node.type == 'tabs') {
         final inner = _collectSchemaEntries(
           node.components,
+          effectiveData,
           loc,
           evaluator,
           renderedInputKeys,
@@ -249,6 +263,7 @@ class FormioSubmissionViewer extends StatelessWidget {
           entries.addAll(
             _collectSchemaEntries(
               col.components,
+              effectiveData,
               loc,
               evaluator,
               renderedInputKeys,
@@ -262,7 +277,13 @@ class FormioSubmissionViewer extends StatelessWidget {
         for (final row in node.tableRows) {
           for (final cell in row) {
             entries.addAll(
-              _collectSchemaEntries(cell, loc, evaluator, renderedInputKeys),
+              _collectSchemaEntries(
+                cell,
+                effectiveData,
+                loc,
+                evaluator,
+                renderedInputKeys,
+              ),
             );
           }
         }
@@ -275,7 +296,7 @@ class FormioSubmissionViewer extends StatelessWidget {
             renderedInputKeys.contains(node.key)) {
           continue;
         }
-        final rawRows = data[node.key];
+        final rawRows = effectiveData[node.key];
         if (rawRows is! List || rawRows.isEmpty) continue;
         final gridEntry = _collectGridEntry(node, rawRows, loc);
         if (gridEntry != null) {
@@ -294,11 +315,7 @@ class FormioSubmissionViewer extends StatelessWidget {
         continue;
       }
 
-      final rawValue = _resolveEffectiveViewerValue(
-        node,
-        data[node.key],
-        evaluator,
-      );
+      final rawValue = effectiveData[node.key];
       final formatted = _formatSchemaValue(node, rawValue, loc);
       if (hideEmptyFields && formatted.isEmpty) continue;
 
@@ -401,44 +418,180 @@ class FormioSubmissionViewer extends StatelessWidget {
     return <_ViewerEntry>[_ViewerSectionEntry(title: '', children: fields)];
   }
 
-  Object? _resolveEffectiveViewerValue(
-    FormioComponentSchema node,
-    Object? rawValue,
+  /// Promotes `number` and `currency` values (at root level and inside
+  /// repeating `datagrid`/`editgrid` row maps) to exact [FormioDecimal]
+  /// instances and resolves omitted/null calculated fields across up to 3
+  /// passes so chained expressions such as `data.subtotal + data.vatAmount`
+  /// add numerically instead of concatenating strings.
+  Map<String, Object?> _hydrateViewerData(
+    List<FormioComponentSchema> rootNodes,
+    Map<String, Object?> rawData,
     FormioExpressionEvaluator evaluator,
   ) {
-    final isEmptyRaw =
-        rawValue == null || (rawValue is String && rawValue.trim().isEmpty);
-    if (!isEmptyRaw || node.calculateValue == null) return rawValue;
+    final numericKeys = <String>{};
+    final gridNumericChildKeys = <String, Set<String>>{};
+    final calculatedNodes = <FormioComponentSchema>[];
 
-    final calcRule = node.calculateValue;
-    Object? computed;
+    void collectGridNumeric(FormioComponentSchema grid, Set<String> out) {
+      void walkGrid(List<FormioComponentSchema> items) {
+        for (final item in items) {
+          if ((item.type == 'number' || item.type == 'currency') &&
+              item.key.isNotEmpty) {
+            out.add(item.key);
+          }
+          if (!item.isRepeatingGrid) {
+            if (item.components.isNotEmpty) walkGrid(item.components);
+            for (final col in item.columns) {
+              walkGrid(col.components);
+            }
+            for (final r in item.tableRows) {
+              for (final c in r) {
+                walkGrid(c);
+              }
+            }
+          }
+        }
+      }
+
+      walkGrid(grid.components);
+    }
+
+    void walk(List<FormioComponentSchema> items) {
+      for (final node in items) {
+        if ((node.type == 'number' || node.type == 'currency') &&
+            node.key.isNotEmpty) {
+          numericKeys.add(node.key);
+        }
+        if (node.input &&
+            node.key.isNotEmpty &&
+            node.calculateValue != null &&
+            !node.hidden &&
+            node.type != 'hidden') {
+          calculatedNodes.add(node);
+        }
+        if (node.isRepeatingGrid && node.key.isNotEmpty) {
+          final childKeys = gridNumericChildKeys.putIfAbsent(
+            node.key,
+            () => <String>{},
+          );
+          collectGridNumeric(node, childKeys);
+        } else if (!node.isRepeatingGrid) {
+          if (node.components.isNotEmpty) walk(node.components);
+          for (final col in node.columns) {
+            walk(col.components);
+          }
+          for (final r in node.tableRows) {
+            for (final c in r) {
+              walk(c);
+            }
+          }
+        }
+      }
+    }
+
+    walk(rootNodes);
+    if (calculatedNodes.isEmpty) return rawData;
+
+    final effective = Map<String, Object?>.of(rawData);
+    final originallyMissingKeys = <String>{
+      for (final node in calculatedNodes)
+        if (effective[node.key] == null ||
+            (effective[node.key] is String &&
+                (effective[node.key]! as String).trim().isEmpty))
+          node.key,
+    };
+    if (originallyMissingKeys.isEmpty) return rawData;
+
+    Map<String, Object?> buildTypedSnapshot() {
+      final typed = Map<String, Object?>.of(effective);
+      for (final key in numericKeys) {
+        final raw = typed[key];
+        if (raw == null || raw is FormioDecimal) continue;
+        final parsed = FormioDecimal.tryParse(raw);
+        if (parsed != null) typed[key] = parsed;
+      }
+      for (final gridEntry in gridNumericChildKeys.entries) {
+        final rawList = typed[gridEntry.key];
+        if (rawList is! List || gridEntry.value.isEmpty) continue;
+        typed[gridEntry.key] = rawList
+            .map((row) {
+              if (row is! Map) return row;
+              final rowCopy = row.map(
+                (k, v) => MapEntry<String, Object?>(k.toString(), v),
+              );
+              for (final childKey in gridEntry.value) {
+                final cellVal = rowCopy[childKey];
+                if (cellVal == null || cellVal is FormioDecimal) continue;
+                final parsed = FormioDecimal.tryParse(cellVal);
+                if (parsed != null) rowCopy[childKey] = parsed;
+              }
+              return rowCopy;
+            })
+            .toList(growable: false);
+      }
+      return typed;
+    }
+
+    const maxPasses = 3;
+    for (var pass = 0; pass < maxPasses; pass++) {
+      var anyUpdated = false;
+      final typed = buildTypedSnapshot();
+      for (final node in calculatedNodes) {
+        if (!originallyMissingKeys.contains(node.key)) continue;
+        final computed = _evaluateViewerCalculation(
+          node.calculateValue,
+          typed,
+          evaluator,
+        );
+        if (computed == null) continue;
+        if (computed is double && (computed.isNaN || computed.isInfinite)) {
+          continue;
+        }
+        if (hideEmptyFields) {
+          final str = computed.toString().trim();
+          if (str.isEmpty) continue;
+          final dec = FormioDecimal.tryParse(computed);
+          if (dec != null && dec.isZero) continue;
+        }
+        if (effective[node.key] != computed) {
+          effective[node.key] = computed;
+          if (node.type == 'number' || node.type == 'currency') {
+            final parsed = FormioDecimal.tryParse(computed);
+            if (parsed != null) typed[node.key] = parsed;
+          } else {
+            typed[node.key] = computed;
+          }
+          anyUpdated = true;
+        }
+      }
+      if (!anyUpdated) break;
+    }
+    return effective;
+  }
+
+  static Object? _evaluateViewerCalculation(
+    Object? calcRule,
+    Map<String, Object?> typedData,
+    FormioExpressionEvaluator evaluator,
+  ) {
     try {
       if (calcRule is String && calcRule.trim().isNotEmpty) {
-        computed = evaluator.evaluateAssignment(calcRule, <String, Object?>{
-          'data': data,
-          'row': data,
+        return evaluator.evaluateAssignment(calcRule, <String, Object?>{
+          'data': typedData,
+          'row': typedData,
         });
-      } else if (calcRule is Map) {
-        computed = const JsonLogicEvaluator().evaluate(
-          calcRule,
-          <String, Object?>{'data': data, 'row': data, ...data},
-        );
+      }
+      if (calcRule is Map) {
+        return const JsonLogicEvaluator().evaluate(calcRule, <String, Object?>{
+          'data': typedData,
+          'row': typedData,
+          ...typedData,
+        });
       }
     } on Object {
-      return rawValue;
+      return null;
     }
-
-    if (computed == null) return rawValue;
-    if (computed is double && (computed.isNaN || computed.isInfinite)) {
-      return rawValue;
-    }
-    if (hideEmptyFields) {
-      final str = computed.toString().trim();
-      if (str.isEmpty) return rawValue;
-      final dec = FormioDecimal.tryParse(computed);
-      if (dec != null && dec.isZero) return rawValue;
-    }
-    return computed;
+    return null;
   }
 
   String? _resolveAmountInWords(

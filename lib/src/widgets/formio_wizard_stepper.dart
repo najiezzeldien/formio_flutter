@@ -5,7 +5,7 @@ import '../core/western_digits_normalizer.dart';
 import '../localization/formio_localizations.dart';
 import '../models/formio_component_schema.dart';
 import '../theme/formio_theme.dart';
-import 'formio_layout_component.dart';
+import 'formio_primary_action_button.dart';
 
 /// Multi-step Wizard header and navigation footer rendered automatically when a
 /// `FormioSchema` declares `display: "wizard"`.

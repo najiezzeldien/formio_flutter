@@ -26,8 +26,8 @@ void main() {
     expect(find.text('استوديو formio_kit'), findsOneWidget);
   });
 
-  testWidgets('Enterprise form computes exact SAR totals and keeps input '
-      'across language switches', (tester) async {
+  testWidgets('Enterprise form computes exact SAR totals, toggles read-only '
+      'preview, and keeps input across language switches', (tester) async {
     await bootStudio(tester);
 
     expect(find.text('3751.50'), findsOneWidget);
@@ -36,7 +36,7 @@ void main() {
 
     await tester.enterText(
       find.widgetWithText(TextField, 'Enter full name'),
-      'Naji Ezzeldien',
+      'Sara Alharbi',
     );
     await tester.pump(const Duration(seconds: 1));
     expect(find.byIcon(Icons.cloud_done_outlined), findsOneWidget);
@@ -45,10 +45,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('الاسم الكامل'), findsOneWidget);
-    expect(find.text('Naji Ezzeldien'), findsOneWidget);
+    expect(find.text('Sara Alharbi'), findsOneWidget);
+
+    // Switch back to English and toggle Read-only preview mode.
+    await tester.tap(find.text('AR'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Read-only preview'));
+    await tester.pumpAndSettle();
+    expect(find.text('Signed_Vendor_Quotation_2026.pdf'), findsOneWidget);
   });
 
-  testWidgets('every studio tab renders its showcase', (tester) async {
+  testWidgets('every studio tab renders its showcase and theme toggles', (
+    tester,
+  ) async {
     await bootStudio(tester);
 
     await tester.tap(find.text('Wizard'));
@@ -60,12 +69,26 @@ void main() {
     expect(find.text('5 / 5'), findsOneWidget);
     expect(find.byType(SegmentedButton<String>), findsOneWidget);
 
+    // Exercise live presentation toggles (select, grid, file, gradient preset).
+    await tester.tap(find.text('Anchored select'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bottom-sheet select'), findsOneWidget);
+
+    await tester.tap(find.text('Dropzone file'));
+    await tester.pumpAndSettle();
+    expect(find.text('Button file'), findsOneWidget);
+
+    await tester.tap(find.text('M3 Default'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gradient Enterprise'), findsOneWidget);
+
     await tester.tap(find.text('Viewer & JSON'));
     await tester.pumpAndSettle();
     expect(find.text('procurement@example.com'), findsOneWidget);
     expect(find.textContaining('gmail'), findsNothing);
     expect(find.text('Corporate Entity'), findsOneWidget);
     expect(find.text('Engineering & Architecture'), findsOneWidget);
+    expect(find.text('Mobile & Flutter Guild'), findsOneWidget);
     expect(find.text('4,314.23 SAR'), findsOneWidget);
     expect(
       find.textContaining('Four Thousand Three Hundred Fourteen Saudi Riyals'),

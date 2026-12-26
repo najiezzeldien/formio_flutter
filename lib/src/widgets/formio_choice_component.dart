@@ -7,8 +7,9 @@ import 'package:material_ui/material_ui.dart';
 import '../controller/formio_field_state.dart';
 import '../models/formio_select_option.dart';
 import '../registry/formio_component_build_context.dart';
-import '../theme/formio_presentation_styles.dart';
-import '../theme/formio_theme.dart';
+import '../theme/formio_radio_layout.dart';
+import '../theme/formio_select_presentation.dart';
+import '../theme/formio_style_scope.dart';
 import '../theme/formio_theme_data.dart';
 import '../theme/formio_visual_style.dart';
 import 'formio_field_chrome.dart';
@@ -585,9 +586,6 @@ class _FormioAnchoredSelectFieldState
 
   @override
   void dispose() {
-    if (_overlayController.isShowing) {
-      _overlayController.hide();
-    }
     _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();

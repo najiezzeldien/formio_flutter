@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/formio_timezone.dart';
 import '../core/western_digits_normalizer.dart';
 import '../registry/formio_component_build_context.dart';
-import '../theme/formio_theme.dart';
+import '../theme/formio_style_scope.dart';
 import '../theme/formio_theme_data.dart';
 import '../theme/formio_visual_style.dart';
 import 'formio_field_chrome.dart';

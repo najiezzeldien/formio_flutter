@@ -12,6 +12,9 @@ abstract final class DemoSchemas {
     'Enter full name': 'أدخل الاسم الكامل',
     'Work Email': 'البريد الإلكتروني الرسمي',
     'Department (Remote Adapter)': 'الإدارة (محمّلة عبر المحول الشبكي)',
+    'Sub-Team (Lazy Filtered Select)':
+        'الفريق المختص (تحميل كسول مرتبط بالإدارة)',
+    'Effective Date (Calendar Textfield)': 'تاريخ السريان (حقل تقويم مدمج)',
     'Account Type': 'نوع الحساب',
     'Individual': 'فردي',
     'Corporate Entity': 'منشأة تجارية',
@@ -27,12 +30,16 @@ abstract final class DemoSchemas {
     'Grand Total (SAR)': 'الإجمالي شامل الضريبة (SAR)',
     'Delivery Schedule (UTC -> Asia/Riyadh)':
         'موعد التسليم (يُحفظ UTC ويُعرض بتوقيت الرياض)',
+    'Urgent Priority Approval': 'اعتماد أولوية عاجلة',
+    'Fast-Track SLA Note (Driven by Form.io Logic)':
+        'مبرر المسار السريع (يُفعّل تلقائياً عبر قواعد Form.io Logic)',
+    'Explain why urgent 4-hour SLA is needed':
+        'اذكر سبب طلب الاعتماد العاجل خلال 4 ساعات',
     'Line Items (DataGrid)': 'بنود الطلب التفصيلية (DataGrid)',
     'Item Description': 'وصف البند',
     'Notes': 'ملاحظات إضافية',
     'Supporting Quotation': 'عرض السعر المرفق',
     'Authorized Signature': 'توقيع صاحب الصلاحية',
-    'Urgent Priority Approval': 'اعتماد أولوية عاجلة',
     'Submit Request': 'إرسال واعتماد الطلب',
     'Employee Onboarding Wizard': 'معالج مباشرة موظف جديد',
     'Identity & Contact': 'الهوية والتواصل',
@@ -55,15 +62,36 @@ abstract final class DemoSchemas {
     'Standard': 'عادي',
     'High': 'مرتفع',
     'Critical': 'حرج',
+    'Preferred Follow-Up Channel': 'قناة المتابعة المفضلة',
+    'Email Notification': 'تنبيه عبر البريد',
+    'Phone Call': 'اتصال هاتفي',
+    'Workspace Chat': 'رسالة فورية',
+    'Response Window': 'نافذة الاستجابة',
+    'Business Hours': 'ساعات العمل',
+    '24/7 Escalation': 'تصعيد على مدار الساعة',
     'Overall Satisfaction (1-5 Stars)': 'الرضا العام (من 1 إلى 5 نجوم)',
+    'Affected Modules': 'الوحدات المتأثرة',
+    'Module Name': 'اسم الوحدة',
+    'Impact': 'الأثر',
+    'Diagnostic Attachment': 'مرفق تشخيصي',
     'Send Feedback': 'إرسال التقييم',
     'Engineering & Architecture': 'الهندسة والمعمارية البرمجية',
     'Finance & ZATCA Compliance': 'الإدارة المالية والامتثال الضريبي',
     'Cloud Infrastructure & Security': 'البنية السحابية والأمن السيبراني',
     'Product Design & UX': 'تصميم المنتجات وتجربة المستخدم',
+    'Core Platform SDK': 'فريق المنصة الأساسية',
+    'Mobile & Flutter Guild': 'فريق تطبيقات الموبايل وفلاتر',
+    'Tax & E-Invoicing': 'فريق الضرائب والفوترة الإلكترونية',
+    'Treasury & Ledger': 'فريق الخزينة والأستاذ العام',
+    'Zero-Trust & IAM': 'فريق الهوية والأمن السيبراني',
+    'Design Systems': 'فريق أنظمة التصميم',
   };
 
   static final Map<String, FormioSchema> _enterpriseCache =
+      <String, FormioSchema>{};
+  static final Map<String, FormioSchema> _wizardCache =
+      <String, FormioSchema>{};
+  static final Map<String, FormioSchema> _customRegistryCache =
       <String, FormioSchema>{};
 
   static const Map<String, String> _departmentNames = <String, String>{
@@ -72,6 +100,24 @@ abstract final class DemoSchemas {
     'sec': 'Cloud Infrastructure & Security',
     'ux': 'Product Design & UX',
   };
+
+  static const Map<String, List<({String id, String name})>> _teamsByDept =
+      <String, List<({String id, String name})>>{
+        'eng': <({String id, String name})>[
+          (id: 'eng_sdk', name: 'Core Platform SDK'),
+          (id: 'eng_mobile', name: 'Mobile & Flutter Guild'),
+        ],
+        'fin': <({String id, String name})>[
+          (id: 'fin_zatca', name: 'Tax & E-Invoicing'),
+          (id: 'fin_ledger', name: 'Treasury & Ledger'),
+        ],
+        'sec': <({String id, String name})>[
+          (id: 'sec_iam', name: 'Zero-Trust & IAM'),
+        ],
+        'ux': <({String id, String name})>[
+          (id: 'ux_ds', name: 'Design Systems'),
+        ],
+      };
 
   /// Department catalog served by the demo remote adapter and reused by the
   /// submission viewer to resolve stored ids into localized labels.
@@ -88,10 +134,26 @@ abstract final class DemoSchemas {
         .toList(growable: false);
   }
 
-  static final Map<String, FormioSchema> _wizardCache =
-      <String, FormioSchema>{};
-  static final Map<String, FormioSchema> _customRegistryCache =
-      <String, FormioSchema>{};
+  /// Filtered sub-team options served on demand for [departmentId] to showcase
+  /// `lazyLoad: true` + `filter` + `refreshOn` cascading selects.
+  static List<FormioSelectOption> teamOptionsForDepartment(
+    String departmentId,
+    String languageCode,
+  ) {
+    final entries =
+        _teamsByDept[departmentId] ??
+        _teamsByDept.values.expand((list) => list);
+    return entries
+        .map(
+          (item) => FormioSelectOption(
+            value: item.id,
+            label: languageCode == 'ar'
+                ? (arabicSchemaDictionary[item.name] ?? item.name)
+                : item.name,
+          ),
+        )
+        .toList(growable: false);
+  }
 
   /// Returns the flagship Enterprise Form.io schema localized for [languageCode].
   static FormioSchema enterpriseSchema(String languageCode) {
@@ -145,21 +207,61 @@ abstract final class DemoSchemas {
               ],
             },
             <String, Object?>{
-              'type': 'select',
-              'key': 'department',
-              'label': 'Department (Remote Adapter)',
-              'dataSrc': 'url',
-              'data': <String, Object?>{
-                'url': 'https://api.example/departments',
-              },
-              'valueProperty': 'id',
-              'template': '<span>{{ item.name }}</span>',
-              'validate': <String, Object?>{'required': true},
+              'type': 'columns',
+              'key': 'deptCols',
+              'columns': <Map<String, Object?>>[
+                <String, Object?>{
+                  'width': 6,
+                  'components': <Map<String, Object?>>[
+                    <String, Object?>{
+                      'type': 'select',
+                      'key': 'department',
+                      'label': 'Department (Remote Adapter)',
+                      'dataSrc': 'url',
+                      'data': <String, Object?>{
+                        'url': 'https://api.example/departments',
+                      },
+                      'valueProperty': 'id',
+                      'template': '<span>{{ item.name }}</span>',
+                      'validate': <String, Object?>{'required': true},
+                    },
+                  ],
+                },
+                <String, Object?>{
+                  'width': 6,
+                  'components': <Map<String, Object?>>[
+                    <String, Object?>{
+                      'type': 'select',
+                      'key': 'team',
+                      'label': 'Sub-Team (Lazy Filtered Select)',
+                      'dataSrc': 'url',
+                      'lazyLoad': true,
+                      'refreshOn': 'department',
+                      'clearOnRefresh': true,
+                      'filter': 'dept={{ data.department }}',
+                      'data': <String, Object?>{
+                        'url': 'https://api.example/teams',
+                      },
+                      'valueProperty': 'id',
+                      'template': '{{ item.name }}',
+                    },
+                  ],
+                },
+              ],
+            },
+            <String, Object?>{
+              'type': 'textfield',
+              'key': 'effectiveDate',
+              'label': 'Effective Date (Calendar Textfield)',
+              'widget': <String, Object?>{'type': 'calendar'},
+              'suffix': '<i class="fa fa-calendar"></i>',
+              'defaultValue': '2026-12-26',
             },
             <String, Object?>{
               'type': 'radio',
               'key': 'accountType',
               'label': 'Account Type',
+              'inline': true,
               'defaultValue': 'corporate',
               'values': <Map<String, Object?>>[
                 <String, Object?>{'label': 'Individual', 'value': 'individual'},
@@ -288,7 +390,34 @@ abstract final class DemoSchemas {
               'type': 'switch',
               'key': 'urgentApproval',
               'label': 'Urgent Priority Approval',
-              'defaultValue': true,
+              'defaultValue': false,
+            },
+            <String, Object?>{
+              'type': 'textfield',
+              'key': 'slaNote',
+              'label': 'Fast-Track SLA Note (Driven by Form.io Logic)',
+              'placeholder': 'Explain why urgent 4-hour SLA is needed',
+              'hidden': true,
+              'logic': <Map<String, Object?>>[
+                <String, Object?>{
+                  'name': 'Show SLA note when urgent',
+                  'trigger': <String, Object?>{
+                    'type': 'javascript',
+                    'javascript': 'result = data.urgentApproval === true;',
+                  },
+                  'actions': <Map<String, Object?>>[
+                    <String, Object?>{
+                      'name': 'Reveal SLA field',
+                      'type': 'property',
+                      'property': <String, Object?>{
+                        'value': 'hidden',
+                        'type': 'boolean',
+                      },
+                      'state': false,
+                    },
+                  ],
+                },
+              ],
             },
           ],
         },
@@ -440,7 +569,8 @@ abstract final class DemoSchemas {
     return languageCode == 'ar' ? base.localize(arabicSchemaDictionary) : base;
   }
 
-  /// Returns a schema demonstrating `FormioComponentRegistry` UI overrides.
+  /// Returns a schema demonstrating `FormioThemeData` presentation modes and
+  /// `FormioComponentRegistry` UI overrides.
   static FormioSchema customRegistrySchema(String languageCode) {
     return _customRegistryCache.putIfAbsent(
       languageCode,
@@ -476,6 +606,59 @@ abstract final class DemoSchemas {
               ],
             },
             <String, Object?>{
+              'type': 'columns',
+              'key': 'prefsCols',
+              'columns': <Map<String, Object?>>[
+                <String, Object?>{
+                  'width': 6,
+                  'components': <Map<String, Object?>>[
+                    <String, Object?>{
+                      'type': 'select',
+                      'key': 'followUpChannel',
+                      'label': 'Preferred Follow-Up Channel',
+                      'defaultValue': 'email',
+                      'values': <Map<String, Object?>>[
+                        <String, Object?>{
+                          'label': 'Email Notification',
+                          'value': 'email',
+                        },
+                        <String, Object?>{
+                          'label': 'Phone Call',
+                          'value': 'phone',
+                        },
+                        <String, Object?>{
+                          'label': 'Workspace Chat',
+                          'value': 'chat',
+                        },
+                      ],
+                    },
+                  ],
+                },
+                <String, Object?>{
+                  'width': 6,
+                  'components': <Map<String, Object?>>[
+                    <String, Object?>{
+                      'type': 'radio',
+                      'key': 'responseWindow',
+                      'label': 'Response Window',
+                      'inline': true,
+                      'defaultValue': 'business',
+                      'values': <Map<String, Object?>>[
+                        <String, Object?>{
+                          'label': 'Business Hours',
+                          'value': 'business',
+                        },
+                        <String, Object?>{
+                          'label': '24/7 Escalation',
+                          'value': 'always',
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+            <String, Object?>{
               'type': 'number',
               'key': 'satisfactionRating',
               'label': 'Overall Satisfaction (1-5 Stars)',
@@ -485,6 +668,28 @@ abstract final class DemoSchemas {
                 'min': 1,
                 'max': 5,
               },
+            },
+            <String, Object?>{
+              'type': 'datagrid',
+              'key': 'affectedModules',
+              'label': 'Affected Modules',
+              'components': <Map<String, Object?>>[
+                <String, Object?>{
+                  'type': 'textfield',
+                  'key': 'moduleName',
+                  'label': 'Module Name',
+                },
+                <String, Object?>{
+                  'type': 'textfield',
+                  'key': 'impact',
+                  'label': 'Impact',
+                },
+              ],
+            },
+            <String, Object?>{
+              'type': 'file',
+              'key': 'diagnosticAttachment',
+              'label': 'Diagnostic Attachment',
             },
             <String, Object?>{
               'type': 'button',
@@ -499,11 +704,14 @@ abstract final class DemoSchemas {
     return languageCode == 'ar' ? base.localize(arabicSchemaDictionary) : base;
   }
 
-  /// Sample validated submission payload rendered in `FormioSubmissionViewer`.
+  /// Sample validated submission payload rendered in `FormioSubmissionViewer`
+  /// and in read-only `FormioForm` preview mode.
   static const Map<String, Object?> sampleSubmissionData = <String, Object?>{
     'fullName': 'Naji Ezzeldien',
     'workEmail': 'procurement@example.com',
     'department': 'eng',
+    'team': 'eng_mobile',
+    'effectiveDate': '2026-12-26',
     'accountType': 'corporate',
     'commercialRegistration': '1010654321',
     'unitPrice': '1250.50',
@@ -521,6 +729,13 @@ abstract final class DemoSchemas {
       <String, Object?>{
         'itemName': 'Hardware Security Modules (HSM)',
         'notes': 'ZATCA Phase-2 ECDSA signing',
+      },
+    ],
+    'attachments': <Map<String, Object?>>[
+      <String, Object?>{
+        'name': 'Signed_Vendor_Quotation_2026.pdf',
+        'url': 'https://example.org/files/Signed_Vendor_Quotation_2026.pdf',
+        'type': 'application/pdf',
       },
     ],
     'submit': true,

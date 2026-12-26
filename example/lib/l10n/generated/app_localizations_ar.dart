@@ -35,19 +35,49 @@ class ExampleLocalizationsAr extends ExampleLocalizations {
 
   @override
   String get enterpriseBanner =>
-      'نموذج تفاعلي بسرعة O(1): شروط JSONLogic، حسابات مالية دقيقة FormioDecimal (ريال/دينار)، محول قوائم عن بُعد، جدول متكرر DataGrid، مرفقات، وتوقيع إلكتروني.';
+      'نموذج تفاعلي بسرعة O(1): شروط JSONLogic وقواعد logic، قوائم كسولة مترابطة (lazyLoad + filter)، تقويم مدمج، حسابات FormioDecimal، جدول DataGrid، مرفقات، وتوقيع.';
 
   @override
   String get wizardBanner =>
-      'معالج متعدد الخطوات (Wizard) مع تحقق مستقل لكل خطوة، شريط تقدم، أرقام قياسية (0123456789)، وتمرير تلقائي لأول حقل غير مكتمل.';
+      'معالج متعدد الخطوات (Wizard) مع تحقق مستقل لكل خطوة، عملتي الريال والدينار الليبي (3 خانات)، مصفوفة Survey، أرقام قياسية (0123456789)، وتمرير تلقائي لأول خطأ.';
 
   @override
   String get customBanner =>
-      'مرونة التصميم عبر FormioComponentRegistry: استبدال الحقول بتقييم نجوم مخصص وبطاقات أولوية بنفس مخطط Form.io JSON دون تعديل المحرك.';
+      'رموز التصميم الشاملة (FormioThemeData) + FormioComponentRegistry: جرّب التبديل الفوري لأنماط القوائم والجداول والمرفقات وتدرجات اللوحات.';
 
   @override
   String get viewerBanner =>
-      'عارض الإرساليات الفوري FormioSubmissionViewer: جرّب التبديل بين العرض الفوري بدون Schema والعرض المثرى بالـ Schema، أو عدّل JSON مباشرة.';
+      'عارض الإرساليات الفوري FormioSubmissionViewer: بدّل بين العرض الخام والعرض المثرى بالـ Schema (مع حساب الإجماليات والتفقيط)، أو عدّل JSON مباشرة.';
+
+  @override
+  String get modeEditable => 'وضع الإدخال';
+
+  @override
+  String get modeReadOnly => 'معاينة للقراءة فقط';
+
+  @override
+  String get styleSelectAnchored => 'قائمة ملتصقة';
+
+  @override
+  String get styleSelectSheet => 'قائمة سفلية';
+
+  @override
+  String get styleGridTable => 'جدول أفقي';
+
+  @override
+  String get styleGridCards => 'بطاقات مكدسة';
+
+  @override
+  String get stylePresetDefault => 'النمط القياسي';
+
+  @override
+  String get stylePresetGradient => 'تدرج مؤسسي';
+
+  @override
+  String get styleFileDropzone => 'منطقة سحب ملف';
+
+  @override
+  String get styleFileButton => 'زر إرفاق مدمج';
 
   @override
   String get showWithSchema => 'مع المخطط';
