@@ -147,13 +147,17 @@ class _FormioTextComponentState extends State<FormioTextComponent> {
             ? TextInputAction.newline
             : TextInputAction.next,
         minLines: isMultiline ? comp.rowsCount : 1,
-        maxLines: isMultiline ? comp.rowsCount + 3 : 1,
+        maxLines: isMultiline
+            ? comp.rowsCount + 4
+            : (isReadOnly && !isPassword ? 3 : 1),
         inputFormatters: formatters,
         decoration: ctx.theme.buildInputDecoration(
           context,
           hintText: comp.placeholder,
           prefixText: comp.prefix,
+          prefixIconName: comp.prefixIconName,
           suffixText: comp.suffix,
+          suffixIconName: comp.suffixIconName,
           hasError: hasError,
           enabled: !isReadOnly,
           suffixIcon: isPassword

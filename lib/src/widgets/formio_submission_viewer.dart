@@ -172,6 +172,9 @@ class FormioSubmissionViewer extends StatelessWidget {
     r'^\d{4}-\d{2}-\d{2}(?:T|\s)\d{2}:\d{2}',
   );
   static final RegExp _isoDateOnlyRegex = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+  static final RegExp _unsetZeroDateRegex = RegExp(
+    r'^0{1,4}[/-]0{1,2}[/-]0{1,4}',
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -450,9 +453,10 @@ class FormioSubmissionViewer extends StatelessWidget {
             .where((s) => s.trim().isNotEmpty);
         return WesternDigitsNormalizer.normalize(mapped.join(' • '));
       }
-      final str = raw.toString();
-      if (str.trim().isEmpty) return '';
+      final str = raw.toString().trim();
+      if (str.isEmpty || str.toLowerCase() == 'null') return '';
       final match = options.where((o) => o.value.toString() == str).firstOrNull;
+      if (match == null && str == '0' && node.dataSrc == 'url') return '';
       return WesternDigitsNormalizer.normalize(match?.label ?? str);
     }
     if (node.type == 'selectboxes' && raw is Map) {
@@ -482,8 +486,14 @@ class FormioSubmissionViewer extends StatelessWidget {
           .where((name) => name.trim().isNotEmpty);
       return names.join(' • ');
     }
-    if (node.type == 'datetime' || node.type == 'day') {
-      return _formatDateOrRaw(raw.toString(), includeTime: node.enableTime);
+    if (node.usesCalendarPicker && node.type != 'time') {
+      if (raw is Map) {
+        return _formatRawFallbackValue(raw, loc);
+      }
+      return _formatDateOrRaw(
+        raw.toString().trim(),
+        includeTime: node.enableTime,
+      );
     }
     return _formatRawFallbackValue(raw, loc);
   }
@@ -544,6 +554,9 @@ class FormioSubmissionViewer extends StatelessWidget {
   }
 
   String _formatDateOrRaw(String str, {bool includeTime = false}) {
+    if (_unsetZeroDateRegex.hasMatch(str) || str.startsWith('0001-01-01')) {
+      return '';
+    }
     if (_isoTimestampRegex.hasMatch(str)) {
       final formatted = timezone.formatIsoString(str, includeTime: includeTime);
       if (formatted != null) return formatted;

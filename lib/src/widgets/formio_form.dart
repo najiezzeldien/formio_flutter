@@ -740,6 +740,9 @@ class _FormioDefaultComponent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final comp = contextData.component;
+    if (comp.usesCalendarPicker) {
+      return FormioDateTimeComponent(contextData: contextData);
+    }
     return switch (comp.type) {
       'textfield' ||
       'textarea' ||

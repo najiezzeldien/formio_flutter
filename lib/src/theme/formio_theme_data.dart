@@ -605,8 +605,10 @@ class FormioThemeData with Diagnosticable {
     String? hintText,
     Widget? prefixIcon,
     String? prefixText,
+    String? prefixIconName,
     Widget? suffixIcon,
     String? suffixText,
+    String? suffixIconName,
     bool hasError = false,
     bool enabled = true,
   }) {
@@ -620,6 +622,9 @@ class FormioThemeData with Diagnosticable {
     final inactiveFill = resolveDisabledFillColor(context);
     final hasPrefixText = prefixText != null && prefixText.isNotEmpty;
     final hasSuffixText = suffixText != null && suffixText.isNotEmpty;
+    final resolvedPrefixIconData = _AffixIcon.resolveIconData(prefixIconName);
+    final resolvedSuffixIconData = _AffixIcon.resolveIconData(suffixIconName);
+    final iconTint = addonIconColor ?? scheme.onSurfaceVariant;
     final affixStyle = applyFont(
       Theme.of(context).textTheme.bodyMedium?.copyWith(
         color: scheme.onSurfaceVariant,
@@ -628,7 +633,11 @@ class FormioThemeData with Diagnosticable {
       overrideExistingFamily: true,
     );
     final usePrefixAffix = hasPrefixText && prefixIcon == null;
+    final usePrefixNamedIcon =
+        !usePrefixAffix && prefixIcon == null && resolvedPrefixIconData != null;
     final useSuffixAffix = hasSuffixText && suffixIcon == null;
+    final useSuffixNamedIcon =
+        !useSuffixAffix && suffixIcon == null && resolvedSuffixIconData != null;
 
     final restingBorderSide = BorderSide(
       color: hasError ? activeError : (enabled ? activeBorder : inactiveBorder),
@@ -644,15 +653,27 @@ class FormioThemeData with Diagnosticable {
       hintStyle: effectiveHintTextStyle(context),
       prefixIcon: usePrefixAffix
           ? _AffixLabel(text: prefixText, style: affixStyle, isLeading: true)
-          : prefixIcon,
-      prefixIconConstraints: usePrefixAffix
+          : (usePrefixNamedIcon
+                ? _AffixIcon(
+                    icon: resolvedPrefixIconData,
+                    color: iconTint,
+                    isLeading: true,
+                  )
+                : prefixIcon),
+      prefixIconConstraints: (usePrefixAffix || usePrefixNamedIcon)
           ? const BoxConstraints(minWidth: 0, minHeight: 0)
           : null,
       prefixText: (hasPrefixText && !usePrefixAffix) ? '$prefixText ' : null,
       suffixIcon: useSuffixAffix
           ? _AffixLabel(text: suffixText, style: affixStyle, isLeading: false)
-          : suffixIcon,
-      suffixIconConstraints: useSuffixAffix
+          : (useSuffixNamedIcon
+                ? _AffixIcon(
+                    icon: resolvedSuffixIconData,
+                    color: iconTint,
+                    isLeading: false,
+                  )
+                : suffixIcon),
+      suffixIconConstraints: (useSuffixAffix || useSuffixNamedIcon)
           ? const BoxConstraints(minWidth: 0, minHeight: 0)
           : null,
       suffixText: (hasSuffixText && !useSuffixAffix) ? ' $suffixText' : null,
@@ -968,15 +989,81 @@ class _AffixLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 148),
+      child: Padding(
+        padding: isLeading
+            ? const EdgeInsetsDirectional.only(start: 14, end: 6)
+            : const EdgeInsetsDirectional.only(start: 6, end: 14),
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+          textDirection: _latinOnly.hasMatch(text) ? TextDirection.ltr : null,
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact semantic icon adornment rendered when a Form.io `prefix` or `suffix`
+/// embeds FontAwesome / Bootstrap icon HTML (e.g. `<i class="fa fa-calendar">`).
+class _AffixIcon extends StatelessWidget {
+  const _AffixIcon({
+    required this.icon,
+    required this.color,
+    required this.isLeading,
+  });
+
+  final IconData icon;
+  final Color color;
+  final bool isLeading;
+
+  static IconData? resolveIconData(String? iconName) {
+    if (iconName == null || iconName.isEmpty) return null;
+    return switch (iconName) {
+      'calendar' ||
+      'calendar-o' ||
+      'calendar-alt' ||
+      'calendar-days' ||
+      'calendar-event' => Icons.calendar_today_outlined,
+      'clock' || 'clock-o' || 'time' => Icons.schedule_rounded,
+      'plane' || 'fighter-jet' => Icons.flight_rounded,
+      'location-arrow' || 'send' || 'paper-plane' => Icons.near_me_outlined,
+      'map-marker' ||
+      'map-marker-alt' ||
+      'location-dot' ||
+      'geo-alt' => Icons.place_outlined,
+      'phone' || 'mobile' || 'telephone' => Icons.phone_outlined,
+      'envelope' || 'envelope-o' || 'at' => Icons.mail_outline_rounded,
+      'user' || 'user-o' || 'person' => Icons.person_outline_rounded,
+      'users' || 'people' => Icons.group_outlined,
+      'building' || 'building-o' => Icons.business_outlined,
+      'briefcase' => Icons.work_outline_rounded,
+      'lock' || 'key' => Icons.lock_outline_rounded,
+      'link' || 'globe' => Icons.link_rounded,
+      'search' => Icons.search_rounded,
+      'dollar' ||
+      'usd' ||
+      'money' ||
+      'credit-card' ||
+      'cash' => Icons.payments_outlined,
+      'percent' || 'percentage' => Icons.percent_rounded,
+      'hashtag' => Icons.tag_rounded,
+      'file' || 'file-text' || 'file-o' => Icons.description_outlined,
+      'info' || 'info-circle' => Icons.info_outline_rounded,
+      _ => null,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
       padding: isLeading
-          ? const EdgeInsetsDirectional.only(start: 14, end: 6)
-          : const EdgeInsetsDirectional.only(start: 6, end: 14),
-      child: Text(
-        text,
-        style: style,
-        textDirection: _latinOnly.hasMatch(text) ? TextDirection.ltr : null,
-      ),
+          ? const EdgeInsetsDirectional.only(start: 12, end: 8)
+          : const EdgeInsetsDirectional.only(start: 8, end: 12),
+      child: Icon(icon, size: 18, color: color),
     );
   }
 }

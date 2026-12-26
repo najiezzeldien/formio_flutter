@@ -2,6 +2,13 @@
 
 All notable changes to `formio_kit` are documented in this file.
 
+## 1.0.5
+
+* **HTML icon affix extraction & width protection (`FormioComponentSchema`, `FormioThemeData`):** stripped embedded HTML icon tags (such as `<i ref="icon" class="fa fa-calendar"></i>`) from `prefix` and `suffix` into `prefixIconName` and `suffixIconName`, rendering compact semantic Material icons via `buildInputDecoration` and capping text affixes so adornment strings never crush or hide input values.
+* **Calendar-widget `textfield` support & date-only formatting (`FormioDateTimeComponent`):** routed `textfield` components configured with `"widget": { "type": "calendar" }` through `FormioDateTimeComponent` (`usesCalendarPicker`) and preserved pure date-only strings (`yyyy-MM-dd`) without appending synthetic midnight timestamps.
+* **Multi-line wrapping for read-only text fields (`FormioTextComponent`):** allowed disabled/read-only single-line text fields to wrap up to 3 lines so long prefilled strings (such as department or organization names) display in full without mid-word clipping.
+* **Form.io unset sentinel normalization:** normalized Form.io Builder unset defaults (`"00/00/0000"` on date/day fields, `"null"` on selects, and `0` on `dataSrc: "url"` selects without a `0` option) to `null`, and removed the synthetic `'0'` fallback placeholder from unset `number` inputs that omit `placeholder`.
+
 ## 1.0.4
 
 * **Universal design-system theming & presentation modes (`FormioThemeData`):** added configurable presentation enums (`FormioRadioLayout`, `FormioSelectPresentation`, `FormioDataGridPresentation`, `FormioSurveyPresentation`, `FormioFilePresentation`) and visual tokens for panel header bars (`panelHeaderGradient`, `panelHeaderBackgroundColor`, `panelHeaderAccentBorder`, `panelBoxShadow`), table headers & gridlines (`tableHeaderGradient`, `tableHeaderBackgroundColor`, `tableBorderColor`, `dataGridMinColumnWidth`), primary gradient buttons (`primaryButtonGradient`, `primaryButtonBoxShadow`), file dropzones (`dropzoneBackgroundColor`, `dropzoneBorderColor`, `dropzoneAccentColor`), focus rings (`showFocusRing`, `focusedBorderColor`, `focusedBorderWidth`), responsive `compactBreakpoint`, `suppressSubmitButton`, and `signatureInkColor`.

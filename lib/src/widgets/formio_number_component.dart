@@ -164,9 +164,11 @@ class _FormioNumberComponentState extends State<FormioNumberComponent> {
         ],
         decoration: ctx.theme.buildInputDecoration(
           context,
-          hintText: comp.placeholder.isNotEmpty ? comp.placeholder : '0',
+          hintText: comp.placeholder,
           prefixText: effectivePrefix,
+          prefixIconName: comp.prefixIconName,
           suffixText: effectiveSuffix,
+          suffixIconName: comp.suffixIconName,
           hasError: ctx.fieldState.errorText != null,
           enabled: !isReadOnly,
         ),

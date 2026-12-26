@@ -584,6 +584,13 @@ class _FormioDataGridCellInput extends StatelessWidget {
       buildChild: parentContext.buildChild,
     );
 
+    if (childSchema.usesCalendarPicker) {
+      return FormioDateTimeComponent(
+        contextData: cellContext,
+        suppressChrome: suppressChrome,
+      );
+    }
+
     return switch (childSchema.type) {
       'number' || 'currency' => FormioNumberComponent(
         contextData: cellContext,

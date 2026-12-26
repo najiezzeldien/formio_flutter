@@ -840,5 +840,127 @@ void main() {
 
       expect(find.text('quote.pdf • cr.png'), findsOneWidget);
     });
+
+    testWidgets(
+      'strips HTML icon affixes, renders textfield widget.type=calendar, wraps long disabled text, and omits fake 0 hint on unset numbers',
+      (tester) async {
+        final schema = FormioSchema.fromJson(const <String, Object?>{
+          'components': <Map<String, Object?>>[
+            <String, Object?>{
+              'type': 'textfield',
+              'key': 'department',
+              'label': 'department',
+              'disabled': true,
+            },
+            <String, Object?>{
+              'type': 'textfield',
+              'key': 'JobTitle',
+              'label': 'Job Desc',
+              'disabled': true,
+              'suffix': '<i ref="icon" class="fa fa-calendar" style=""></i>',
+            },
+            <String, Object?>{
+              'type': 'textfield',
+              'key': 'enrollmentdate',
+              'label': 'Join Date',
+              'disabled': true,
+              'widget': <String, Object?>{
+                'type': 'calendar',
+                'format': 'yyyy-MM-dd hh:mm a',
+              },
+              'suffix': '<i ref="icon" class="fa fa-calendar" style=""></i>',
+            },
+            <String, Object?>{
+              'type': 'number',
+              'key': 'extraday',
+              'label': 'Extra Days',
+              'disabled': true,
+            },
+          ],
+        });
+
+        final controller = FormioController(
+          schema: schema,
+          initialData: const <String, Object?>{
+            'department':
+                'Human Resources Management and Information Technology',
+            'JobTitle': 'مدير إدارة تقنية المعلومات',
+            'enrollmentdate': '2017-12-30',
+          },
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          wrapApp(
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: FormioForm(controller: controller),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Raw HTML icon tag is never rendered as text and maps to a real icon.
+        expect(find.textContaining('<i'), findsNothing);
+        expect(find.text('مدير إدارة تقنية المعلومات'), findsOneWidget);
+        expect(find.text('2017-12-30'), findsOneWidget);
+        expect(find.byIcon(Icons.calendar_today_outlined), findsNWidgets(2));
+
+        // Disabled long text wraps up to 3 lines instead of clipping at 1 line.
+        final textFields = tester
+            .widgetList<TextField>(find.byType(TextField))
+            .toList(growable: false);
+        expect(textFields[0].maxLines, equals(3));
+
+        // Unset number field without placeholder has null hintText (no fake '0').
+        expect(textFields.last.decoration?.hintText, isNull);
+      },
+    );
+
+    testWidgets(
+      'normalizes Form.io unset default sentinels (00/00/0000 day, 0 remote select, "null" select)',
+      (tester) async {
+        final schema = FormioSchema.fromJson(const <String, Object?>{
+          'components': <Map<String, Object?>>[
+            <String, Object?>{
+              'type': 'day',
+              'key': 'legacyDay',
+              'label': 'Legacy Day',
+              'defaultValue': '00/00/0000',
+            },
+            <String, Object?>{
+              'type': 'select',
+              'key': 'guarantorId',
+              'label': 'Guarantor',
+              'dataSrc': 'url',
+              'defaultValue': 0,
+              'data': <String, Object?>{
+                'url': 'https://example.com/api/employees',
+              },
+            },
+            <String, Object?>{
+              'type': 'select',
+              'key': 'storeId',
+              'label': 'Store',
+              'defaultValue': 'null',
+            },
+          ],
+        });
+
+        final controller = FormioController(schema: schema);
+        addTearDown(controller.dispose);
+
+        expect(controller.getValue('legacyDay'), isNull);
+        expect(controller.getValue('guarantorId'), isNull);
+        expect(controller.getValue('storeId'), isNull);
+
+        await tester.pumpWidget(wrapApp(FormioForm(controller: controller)));
+        await tester.pumpAndSettle();
+
+        expect(find.text('00/00/0000'), findsNothing);
+        expect(find.text('0'), findsNothing);
+        expect(find.text('null'), findsNothing);
+      },
+    );
   });
 }

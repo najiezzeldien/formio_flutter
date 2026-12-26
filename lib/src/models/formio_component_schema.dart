@@ -12,6 +12,7 @@ class FormioComponentSchema {
   const FormioComponentSchema({
     required this.key,
     required this.type,
+    this.widgetType,
     this.label = '',
     this.hideLabel = false,
     this.placeholder = '',
@@ -19,6 +20,8 @@ class FormioComponentSchema {
     this.tooltip = '',
     this.prefix = '',
     this.suffix = '',
+    this.prefixIconName,
+    this.suffixIconName,
     this.defaultValue,
     this.customDefaultValue,
     this.disabled = false,
@@ -63,6 +66,7 @@ class FormioComponentSchema {
     final conditionalMap = _asStringKeyedMap(json['conditional']);
     final dataMap = _asStringKeyedMap(json['data']);
     final widgetMap = _asStringKeyedMap(json['widget']);
+    final resolvedWidgetType = _resolveWidgetType(json['widget'], widgetMap);
 
     final valueProp = _nonEmpty(json['valueProperty']) ?? 'value';
     final templateStr = _nonEmpty(json['template']);
@@ -96,11 +100,13 @@ class FormioComponentSchema {
         _nonEmpty(json['format']) ?? _nonEmpty(widgetMap?['format']);
     final formatImpliesTime =
         dateFormat != null && RegExp(r'[hHk]').hasMatch(dateFormat);
+    final isCalendarField =
+        type == 'datetime' || resolvedWidgetType == 'calendar';
     final enableTime =
         type == 'time' ||
         json['enableTime'] == true ||
         widgetMap?['enableTime'] == true ||
-        (type == 'datetime' &&
+        (isCalendarField &&
             json['enableTime'] != false &&
             widgetMap?['enableTime'] != false &&
             formatImpliesTime);
@@ -110,17 +116,28 @@ class FormioComponentSchema {
         widgetMap?['enableDate'] != false &&
         datePickerMap?['disable'] != true;
 
+    final rawPrefix = (json['prefix'] ?? '').toString();
+    final rawSuffix = (json['suffix'] ?? '').toString();
+
     return FormioComponentSchema(
       key: key,
       type: type,
+      widgetType: resolvedWidgetType,
       label: _resolveDisplayLabel(type, json),
       hideLabel: json['hideLabel'] == true,
       placeholder: (json['placeholder'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
       tooltip: (json['tooltip'] ?? '').toString(),
-      prefix: (json['prefix'] ?? '').toString(),
-      suffix: (json['suffix'] ?? '').toString(),
-      defaultValue: _normalizeDefaultValue(type, json['defaultValue']),
+      prefix: _stripAffixHtml(rawPrefix),
+      suffix: _stripAffixHtml(rawSuffix),
+      prefixIconName: _extractIconNameFromHtml(rawPrefix),
+      suffixIconName: _extractIconNameFromHtml(rawSuffix),
+      defaultValue: _normalizeDefaultValue(
+        type,
+        json['defaultValue'],
+        dataSrc: dataSrc,
+        isCalendarField: isCalendarField,
+      ),
       customDefaultValue: _nonEmpty(json['customDefaultValue']),
       disabled: json['disabled'] == true,
       hidden: json['hidden'] == true,
@@ -166,6 +183,10 @@ class FormioComponentSchema {
   /// Form.io component type (such as `textfield`, `select`, `currency`, `panel`).
   final String type;
 
+  /// Optional Form.io `widget.type` override (such as `'calendar'` on a
+  /// `textfield` configured as a Flatpickr date/time picker).
+  final String? widgetType;
+
   /// Primary user-facing field or section title.
   final String label;
 
@@ -181,11 +202,21 @@ class FormioComponentSchema {
   /// Contextual help text triggered from an info icon next to [label].
   final String tooltip;
 
-  /// Leading prefix adornment (for example `+966`).
+  /// Clean plain-text leading prefix adornment (for example `+966`), with any
+  /// embedded HTML icon markup stripped out into [prefixIconName].
   final String prefix;
 
-  /// Trailing suffix adornment (for example `kg` or `%`).
+  /// Clean plain-text trailing suffix adornment (for example `kg` or `%`), with
+  /// any embedded HTML icon markup stripped out into [suffixIconName].
   final String suffix;
+
+  /// Optional semantic icon name extracted when the raw Form.io `prefix`
+  /// contains FontAwesome / Bootstrap icon HTML (e.g. `<i class="fa fa-user">`).
+  final String? prefixIconName;
+
+  /// Optional semantic icon name extracted when the raw Form.io `suffix`
+  /// contains FontAwesome / Bootstrap icon HTML (e.g. `<i class="fa fa-calendar">`).
+  final String? suffixIconName;
 
   /// Initial value applied when submission data omits [key].
   final Object? defaultValue;
@@ -297,6 +328,15 @@ class FormioComponentSchema {
   /// Whether this component creates a nested array scope (`datagrid`, `editgrid`).
   bool get isRepeatingGrid => type == 'datagrid' || type == 'editgrid';
 
+  /// Whether this component should render as a date/time picker control
+  /// (`datetime`, `day`, `time`, or a `textfield` configured with
+  /// `widget.type == 'calendar'`).
+  bool get usesCalendarPicker =>
+      type == 'datetime' ||
+      type == 'day' ||
+      type == 'time' ||
+      (type == 'textfield' && widgetType == 'calendar');
+
   /// Whether this component is permanently non-visual (has `type == 'hidden'`,
   /// or starts with `hidden == true` and has no dynamic [logicRules] capable of
   /// revealing it).
@@ -313,6 +353,7 @@ class FormioComponentSchema {
     return FormioComponentSchema(
       key: key,
       type: type,
+      widgetType: widgetType,
       label: tr(label),
       hideLabel: hideLabel,
       placeholder: tr(placeholder),
@@ -320,6 +361,8 @@ class FormioComponentSchema {
       tooltip: tr(tooltip),
       prefix: tr(prefix),
       suffix: tr(suffix),
+      prefixIconName: prefixIconName,
+      suffixIconName: suffixIconName,
       defaultValue: defaultValue,
       customDefaultValue: customDefaultValue,
       disabled: disabled,
@@ -424,6 +467,57 @@ class FormioComponentSchema {
     return List<FormioComponentSchema>.unmodifiable(results);
   }
 
+  static final RegExp _htmlTagRegex = RegExp(r'<[^>]*>');
+  static final RegExp _iconClassRegex = RegExp(
+    r'\b(?:fa|bi)-([a-z0-9-]+)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _unsetZeroDateRegex = RegExp(
+    r'^0{1,4}[/-]0{1,2}[/-]0{1,4}$',
+  );
+
+  static String? _resolveWidgetType(
+    Object? rawWidget,
+    Map<String, Object?>? widgetMap,
+  ) {
+    final fromMap = _nonEmpty(widgetMap?['type']);
+    if (fromMap != null) return fromMap.toLowerCase();
+    if (rawWidget is String && rawWidget.trim().isNotEmpty) {
+      return rawWidget.trim().toLowerCase();
+    }
+    return null;
+  }
+
+  static String _stripAffixHtml(String raw) {
+    if (raw.isEmpty || !raw.contains('<')) return raw;
+    return raw
+        .replaceAll(_htmlTagRegex, '')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .trim();
+  }
+
+  static String? _extractIconNameFromHtml(String raw) {
+    if (raw.isEmpty || !raw.contains('<')) return null;
+    for (final match in _iconClassRegex.allMatches(raw)) {
+      final token = match.group(1)!.toLowerCase();
+      if (token == 'fw' ||
+          token == 'lg' ||
+          token == 'sm' ||
+          token == 'xs' ||
+          token == '2x' ||
+          token == '3x' ||
+          token == 'spin') {
+        continue;
+      }
+      return token;
+    }
+    return null;
+  }
+
   static String _resolveDisplayLabel(String type, Map<String, Object?> json) {
     if (type == 'panel') {
       if (json.containsKey('title')) {
@@ -455,18 +549,37 @@ class FormioComponentSchema {
     return (json['label'] ?? json['title'] ?? '').toString();
   }
 
-  static Object? _normalizeDefaultValue(String type, Object? raw) {
+  static Object? _normalizeDefaultValue(
+    String type,
+    Object? raw, {
+    required String dataSrc,
+    required bool isCalendarField,
+  }) {
     if (raw == null) return null;
-    if (raw is String && raw.isEmpty) {
-      if (type == 'select' ||
-          type == 'datetime' ||
-          type == 'day' ||
-          type == 'time' ||
-          type == 'number' ||
-          type == 'currency' ||
-          type == 'radio') {
+    if (raw is String) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) {
+        if (isCalendarField ||
+            type == 'select' ||
+            type == 'datetime' ||
+            type == 'day' ||
+            type == 'time' ||
+            type == 'number' ||
+            type == 'currency' ||
+            type == 'radio') {
+          return null;
+        }
+      }
+      if ((isCalendarField || type == 'day' || type == 'datetime') &&
+          _unsetZeroDateRegex.hasMatch(trimmed)) {
         return null;
       }
+      if (type == 'select' && trimmed.toLowerCase() == 'null') {
+        return null;
+      }
+    }
+    if (type == 'select' && dataSrc == 'url' && (raw == 0 || raw == '0')) {
+      return null;
     }
     return raw;
   }

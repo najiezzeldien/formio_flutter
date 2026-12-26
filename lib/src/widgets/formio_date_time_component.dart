@@ -144,17 +144,56 @@ class FormioDateTimeComponent extends StatelessWidget {
     );
   }
 
+  static final RegExp _unsetZeroDateRegex = RegExp(
+    r'^0{1,4}[/-]0{1,2}[/-]0{1,4}',
+  );
+  static final RegExp _pureIsoDateOnlyRegex = RegExp(
+    r'^(\d{4})[-/](\d{2})[-/](\d{2})$',
+  );
+
   String _formatCurrentValue() {
     final raw = contextData.fieldState.value;
     if (raw == null) return '';
+
+    if (raw is Map) {
+      if (raw.containsKey('Year') &&
+          raw.containsKey('Month') &&
+          raw.containsKey('Day')) {
+        final y = int.tryParse(raw['Year']?.toString() ?? '') ?? 0;
+        final m = int.tryParse(raw['Month']?.toString() ?? '') ?? 0;
+        final d = int.tryParse(raw['Day']?.toString() ?? '') ?? 0;
+        if (y <= 1 || m < 1 || d < 1) return '';
+        final sep = (contextData.component.dateFormat ?? '').contains('-')
+            ? '-'
+            : '/';
+        return '${WesternDigitsNormalizer.padInt(y, 4)}$sep'
+            '${WesternDigitsNormalizer.padInt(m)}$sep'
+            '${WesternDigitsNormalizer.padInt(d)}';
+      }
+      return '';
+    }
+
     final str = raw.toString().trim();
-    if (str.isEmpty) return '';
+    if (str.isEmpty ||
+        str.toLowerCase() == 'null' ||
+        _unsetZeroDateRegex.hasMatch(str) ||
+        str.startsWith('0001-01-01')) {
+      return '';
+    }
 
     if (contextData.component.type == 'time') {
       return WesternDigitsNormalizer.normalize(str);
     }
 
     final pattern = contextData.component.dateFormat;
+    final dateOnlyMatch = _pureIsoDateOnlyRegex.firstMatch(str);
+    if (dateOnlyMatch != null) {
+      final sep = (pattern ?? '').contains('-') ? '-' : '/';
+      return '${dateOnlyMatch.group(1)}$sep'
+          '${dateOnlyMatch.group(2)}$sep'
+          '${dateOnlyMatch.group(3)}';
+    }
+
     if (pattern != null && pattern.contains('a')) {
       final parsed = DateTime.tryParse(str);
       if (parsed != null) {

@@ -78,16 +78,33 @@ bool _resolveCupertinoControls(
   };
 }
 
-Set<String> _extractSelectedKeys(Object? val, {required bool multiple}) {
+Set<String> _extractSelectedKeys(
+  Object? val, {
+  required bool multiple,
+  List<FormioSelectOption> options = const <FormioSelectOption>[],
+  String dataSrc = 'values',
+}) {
+  bool isSelectableToken(Object? item) {
+    if (item == null) return false;
+    final token = item.toString().trim();
+    if (token.isEmpty || token.toLowerCase() == 'null') return false;
+    if (dataSrc == 'url' &&
+        token == '0' &&
+        !options.any((o) => o.value.toString() == '0')) {
+      return false;
+    }
+    return true;
+  }
+
   final selected = <String>{};
   if (multiple && val is List) {
     for (final item in val) {
-      if (item != null && item.toString().isNotEmpty) {
-        selected.add(item.toString());
+      if (isSelectableToken(item)) {
+        selected.add(item.toString().trim());
       }
     }
-  } else if (val != null && val.toString().isNotEmpty) {
-    selected.add(val.toString());
+  } else if (isSelectableToken(val)) {
+    selected.add(val.toString().trim());
   }
   return selected;
 }
@@ -647,10 +664,16 @@ class _FormioAnchoredSelectFieldState
     _maxListHeight = (available - 56).clamp(110.0, 232.0);
   }
 
-  Set<String> _currentSelectedKeys() => _extractSelectedKeys(
-    widget.contextData.fieldState.value,
-    multiple: widget.contextData.component.multiple,
-  );
+  Set<String> _currentSelectedKeys() {
+    final comp = widget.contextData.component;
+    final options = widget.contextData.fieldState.remoteOptions ?? comp.options;
+    return _extractSelectedKeys(
+      widget.contextData.fieldState.value,
+      multiple: comp.multiple,
+      options: options,
+      dataSrc: comp.dataSrc,
+    );
+  }
 
   void _clearSelection() {
     final comp = widget.contextData.component;
@@ -807,6 +830,8 @@ class _FormioBottomSheetSelectField extends StatelessWidget {
               initialSelectedKeys: _extractSelectedKeys(
                 contextData.fieldState.value,
                 multiple: comp.multiple,
+                options: options,
+                dataSrc: comp.dataSrc,
               ),
               multiple: comp.multiple,
               searchHint: contextData.localizations.searchHint,
@@ -831,6 +856,8 @@ class _FormioBottomSheetSelectField extends StatelessWidget {
     final selectedKeys = _extractSelectedKeys(
       state.value,
       multiple: comp.multiple,
+      options: options,
+      dataSrc: comp.dataSrc,
     );
 
     final trigger = _FormioSelectTriggerSurface(
