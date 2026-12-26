@@ -20,6 +20,7 @@ class FormioComponentBuildContext {
     required this.localizations,
     required this.onChanged,
     required this.buildChild,
+    this.rowData,
     this.fileAdapter,
     this.onSubmitRequested,
     this.onResetRequested,
@@ -36,6 +37,11 @@ class FormioComponentBuildContext {
 
   /// Current immutable state snapshot of [component].
   final FormioFieldState fieldState;
+
+  /// Optional enclosing `datagrid` / `editgrid` row map when [component] is
+  /// rendered inside a repeating row scope (used for `{{ row.field }}` remote
+  /// select filters).
+  final Map<String, Object?>? rowData;
 
   /// Active design tokens resolved from `FormioTheme`.
   final FormioThemeData theme;

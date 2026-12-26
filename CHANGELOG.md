@@ -2,6 +2,12 @@
 
 All notable changes to `formio_kit` are documented in this file.
 
+## 1.0.6
+
+* **On-demand `lazyLoad` & cascading `filter` / `refreshOn` remote selects (`FormioController`, `FormioComponentSchema`, `FormioChoiceComponent`):** deferred `dataSrc: "url"` HTTP requests for `lazyLoad: true` selects until the user opens the dropdown (unless an initial value requires label hydration), interpolated `{{ data.* }}` and `{{ row.* }}` tokens in `filter` and `data.url`, suppressed premature requests when dependent parent filter tokens are unset, and automatically invalidated or re-fetched dependent selects (honoring `clearOnRefresh`) whenever `refreshOn` or filter dependency fields change.
+* **Live-populating select overlays & `DataGrid` remote select columns:** opening a `lazyLoad: true` or in-flight remote `select` displays an inline loading indicator inside the anchored dropdown or modal bottom sheet and transitions directly into the searchable option list on completion; `datagrid` and `editgrid` columns configured with `dataSrc: "url"` now hydrate and share remote options across rows without polluting root submission keys.
+* **Sub-millisecond option template compilation (`FormioController`, `FormioExpressionEvaluator`):** cached static template regexes, pre-stripped HTML wrappers once per response, and fast-pathed `{{ item.Field }}` lookups so 1,000+ remote options parse in `O(N)` sub-millisecond time without per-row regex recompilation.
+
 ## 1.0.5
 
 * **HTML icon affix extraction & width protection (`FormioComponentSchema`, `FormioThemeData`):** stripped embedded HTML icon tags (such as `<i ref="icon" class="fa fa-calendar"></i>`) from `prefix` and `suffix` into `prefixIconName` and `suffixIconName`, rendering compact semantic Material icons via `buildInputDecoration` and capping text affixes so adornment strings never crush or hide input values.

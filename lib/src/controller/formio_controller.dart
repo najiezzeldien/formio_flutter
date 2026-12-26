@@ -38,6 +38,8 @@ final class _NodeSlot {
     required this.parent,
     required this.notifier,
     required this.isReactive,
+    this.isGridColumnTemplate = false,
+    this.remoteDependencyKeys = const <String>{},
   });
 
   final String structuralId;
@@ -45,9 +47,22 @@ final class _NodeSlot {
   _NodeSlot? parent;
   final _FieldValueNotifier notifier;
   final bool isReactive;
+  final bool isGridColumnTemplate;
+  final Set<String> remoteDependencyKeys;
   FocusNode? focusNode;
   GlobalKey? anchorKey;
   int remoteRequestId = 0;
+  String? lastResolvedRemoteUrl;
+}
+
+final class _ResolvedRemoteUrl {
+  const _ResolvedRemoteUrl({
+    required this.url,
+    this.hasUnresolvedFilter = false,
+  });
+
+  final String? url;
+  final bool hasUnresolvedFilter;
 }
 
 /// High-performance `O(1)` granular reactive state controller for a
@@ -129,6 +144,7 @@ class FormioController extends ChangeNotifier {
   final Map<String, FormioComponentSchema> _componentsByKey =
       <String, FormioComponentSchema>{};
   final List<_NodeSlot> _reactiveSlots = <_NodeSlot>[];
+  final List<_NodeSlot> _dependentRemoteSlots = <_NodeSlot>[];
   final Map<String, FocusNode> _fallbackFocusNodes = <String, FocusNode>{};
   final Map<String, GlobalKey> _fallbackAnchorKeys = <String, GlobalKey>{};
 
@@ -366,6 +382,7 @@ class FormioController extends ChangeNotifier {
     if (!anyChanged) return;
 
     _recomputeConditionalsAndCalculations();
+    _refreshDependentRemoteSelects(<String>{key});
 
     if (autoValidateOnChange &&
         (markTouched || hadExistingError) &&
@@ -440,6 +457,7 @@ class FormioController extends ChangeNotifier {
       }
     }
     _recomputeConditionalsAndCalculations();
+    _refreshDependentRemoteSelects(patch.keys.toSet());
     _emitDataMutation();
   }
 
@@ -808,6 +826,7 @@ class FormioController extends ChangeNotifier {
     _slotsByKey.clear();
     _componentsByKey.clear();
     _reactiveSlots.clear();
+    _dependentRemoteSlots.clear();
 
     final keyCounts = <String, int>{};
     final firstNodeWithDefaultByKey = <String, FormioComponentSchema>{};
@@ -866,7 +885,95 @@ class FormioController extends ChangeNotifier {
 
     final retainedNotifiers = <_FieldValueNotifier>{};
     final retainedFocusNodes = <FocusNode>{};
-    final remoteFetchGroups = <String, List<_NodeSlot>>{};
+    final candidateRemoteSlots = <_NodeSlot>[];
+    final gridInitialPresence = <FormioComponentSchema, bool>{};
+
+    void indexGridRemoteColumns(
+      List<FormioComponentSchema> gridChildren, {
+      required String pathPrefix,
+      required _NodeSlot parentGridSlot,
+      required Object? gridInitialRows,
+    }) {
+      for (var i = 0; i < gridChildren.length; i++) {
+        final child = gridChildren[i];
+        final childPath = '$pathPrefix/g$i';
+        if (child.type == 'select' &&
+            child.dataSrc == 'url' &&
+            child.dataUrl != null) {
+          final structuralId =
+              '$childPath\u0000${child.type}\u0000${child.key}';
+          final prevSlot = previousSlotsByStructuralId.remove(structuralId);
+          final freshState = FormioFieldState(
+            isVisible: !child.hidden,
+            isDisabled: readOnly || child.disabled,
+            remoteOptions: prevSlot?.notifier.value.remoteOptions,
+          );
+          final slotNotifier =
+              (prevSlot != null &&
+                  !retainedNotifiers.contains(prevSlot.notifier))
+              ? (prevSlot.notifier..value = freshState)
+              : _FieldValueNotifier(freshState);
+          retainedNotifiers.add(slotNotifier);
+
+          final depKeys = _extractRemoteDependencyKeys(child);
+          final colSlot = _NodeSlot(
+            structuralId: structuralId,
+            node: child,
+            parent: parentGridSlot,
+            notifier: slotNotifier,
+            isReactive: false,
+            isGridColumnTemplate: true,
+            remoteDependencyKeys: depKeys,
+          )..lastResolvedRemoteUrl = prevSlot?.lastResolvedRemoteUrl;
+
+          _slotByNode[child] = colSlot;
+          if (depKeys.isNotEmpty) {
+            _dependentRemoteSlots.add(colSlot);
+          }
+          if (networkAdapter != null) {
+            var hasInitialCell = false;
+            if (gridInitialRows is List) {
+              for (final r in gridInitialRows) {
+                if (r is Map && _hasMeaningfulSelectSeed(r[child.key])) {
+                  hasInitialCell = true;
+                  break;
+                }
+              }
+            }
+            gridInitialPresence[child] = hasInitialCell;
+            candidateRemoteSlots.add(colSlot);
+          }
+        }
+        if (!child.isRepeatingGrid) {
+          if (child.components.isNotEmpty) {
+            indexGridRemoteColumns(
+              child.components,
+              pathPrefix: '$childPath/c',
+              parentGridSlot: parentGridSlot,
+              gridInitialRows: gridInitialRows,
+            );
+          }
+          for (var c = 0; c < child.columns.length; c++) {
+            indexGridRemoteColumns(
+              child.columns[c].components,
+              pathPrefix: '$childPath/col$c',
+              parentGridSlot: parentGridSlot,
+              gridInitialRows: gridInitialRows,
+            );
+          }
+          for (var r = 0; r < child.tableRows.length; r++) {
+            for (var c = 0; c < child.tableRows[r].length; c++) {
+              indexGridRemoteColumns(
+                child.tableRows[r][c],
+                pathPrefix: '$childPath/t$r.$c',
+                parentGridSlot: parentGridSlot,
+                gridInitialRows: gridInitialRows,
+              );
+            }
+          }
+        }
+      }
+    }
 
     void indexNodes(
       List<FormioComponentSchema> nodes, {
@@ -932,12 +1039,20 @@ class FormioController extends ChangeNotifier {
           retainedNotifiers.add(slotNotifier);
         }
 
+        final depKeys =
+            (node.type == 'select' &&
+                node.dataSrc == 'url' &&
+                node.dataUrl != null)
+            ? _extractRemoteDependencyKeys(node)
+            : const <String>{};
+
         final slot = _NodeSlot(
           structuralId: structuralId,
           node: node,
           parent: parentSlot,
           notifier: slotNotifier,
           isReactive: isReactive,
+          remoteDependencyKeys: depKeys,
         );
 
         if (prevSlot != null) {
@@ -947,6 +1062,7 @@ class FormioController extends ChangeNotifier {
             retainedFocusNodes.add(prevSlot.focusNode!);
           }
           slot.anchorKey = prevSlot.anchorKey;
+          slot.lastResolvedRemoteUrl = prevSlot.lastResolvedRemoteUrl;
         }
 
         _slotByNode[node] = slot;
@@ -956,19 +1072,25 @@ class FormioController extends ChangeNotifier {
         if (isReactive) {
           _reactiveSlots.add(slot);
         }
+        if (depKeys.isNotEmpty) {
+          _dependentRemoteSlots.add(slot);
+        }
 
         if (node.type == 'select' &&
             node.dataSrc == 'url' &&
             node.dataUrl != null &&
             networkAdapter != null) {
-          final sig =
-              '${node.dataUrl!}\u0000${node.selectValuesPath ?? ''}\u0000'
-              '${node.valueProperty}\u0000${node.labelProperty}\u0000'
-              '${node.itemTemplate ?? ''}';
-          (remoteFetchGroups[sig] ??= <_NodeSlot>[]).add(slot);
+          candidateRemoteSlots.add(slot);
         }
 
-        if (!node.isRepeatingGrid) {
+        if (node.isRepeatingGrid) {
+          indexGridRemoteColumns(
+            node.components,
+            pathPrefix: nodePath,
+            parentGridSlot: slot,
+            gridInitialRows: initialValue,
+          );
+        } else {
           final childCascade =
               cascadeVisibility || hasCondition || hasLogic || node.hidden;
           if (node.components.isNotEmpty) {
@@ -1061,8 +1183,51 @@ class FormioController extends ChangeNotifier {
 
     _recomputeConditionalsAndCalculations();
 
-    for (final group in remoteFetchGroups.values) {
-      unawaited(_fetchRemoteOptionsForSlots(group));
+    if (candidateRemoteSlots.isNotEmpty && networkAdapter != null) {
+      final hydrationSnapshot = toSubmissionMap(includeHidden: true);
+      final eagerGroups = <String, ({String url, List<_NodeSlot> slots})>{};
+
+      for (final slot in candidateRemoteSlots) {
+        final node = slot.node;
+        final hasInitialValue = slot.isGridColumnTemplate
+            ? (gridInitialPresence[node] ?? false)
+            : _hasMeaningfulSelectSeed(slot.notifier.value.value);
+
+        if (node.lazyLoad && !hasInitialValue) {
+          continue;
+        }
+
+        final resolved = _resolveEffectiveRemoteUrl(node, hydrationSnapshot);
+        if (resolved.hasUnresolvedFilter || resolved.url == null) {
+          slot.lastResolvedRemoteUrl = null;
+          slot.notifier.value = slot.notifier.value.copyWith(
+            isLoadingOptions: false,
+            remoteOptions: const <FormioSelectOption>[],
+          );
+          continue;
+        }
+
+        if (slot.lastResolvedRemoteUrl == resolved.url &&
+            slot.notifier.value.remoteOptions != null) {
+          continue;
+        }
+
+        final sig =
+            '${resolved.url!}\u0000${node.selectValuesPath ?? ''}\u0000'
+            '${node.valueProperty}\u0000${node.labelProperty}\u0000'
+            '${node.itemTemplate ?? ''}';
+        final bucket = eagerGroups.putIfAbsent(
+          sig,
+          () => (url: resolved.url!, slots: <_NodeSlot>[]),
+        );
+        bucket.slots.add(slot);
+      }
+
+      for (final group in eagerGroups.values) {
+        unawaited(
+          _fetchRemoteOptionsForSlots(group.slots, resolvedUrl: group.url),
+        );
+      }
     }
   }
 
@@ -1554,11 +1719,290 @@ class FormioController extends ChangeNotifier {
     return decimal.format(decimalDigits: digits);
   }
 
-  Future<void> _fetchRemoteOptionsForSlots(List<_NodeSlot> targetSlots) async {
+  static final RegExp _remoteTemplateTokenRegex = RegExp(
+    r'\{\{\s*([a-zA-Z0-9_.$]+)\s*\}\}',
+  );
+  static final RegExp _singleItemFieldTemplateRegex = RegExp(
+    r'^item\.([a-zA-Z0-9_]+)$',
+  );
+  static final RegExp _htmlWrapperRegex = RegExp(r'<[^>]*>');
+
+  static bool _hasMeaningfulSelectSeed(Object? val) {
+    if (val == null) return false;
+    if (val is List) return val.any(_hasMeaningfulSelectSeed);
+    final s = val.toString().trim();
+    return s.isNotEmpty && s != '0' && s.toLowerCase() != 'null';
+  }
+
+  static Set<String> _extractRemoteDependencyKeys(FormioComponentSchema node) {
+    final deps = <String>{};
+    final refresh = node.refreshOn?.trim() ?? '';
+    if (refresh.isNotEmpty) {
+      if (refresh == 'data' || refresh == 'any') {
+        deps.add('*');
+      } else {
+        for (final part in refresh.split(',')) {
+          final cleaned = part
+              .trim()
+              .replaceFirst(RegExp(r'^(?:data|row)\.'), '')
+              .trim();
+          if (cleaned.isNotEmpty) deps.add(cleaned);
+        }
+      }
+    }
+
+    void collectFromTemplate(String? source) {
+      if (source == null || !source.contains('{{')) return;
+      for (final m in _remoteTemplateTokenRegex.allMatches(source)) {
+        final rawPath = m.group(1)!.trim();
+        final stripped = rawPath.replaceFirst(RegExp(r'^(?:data|row)\.'), '');
+        final rootKey = stripped.split('.').first.trim();
+        if (rootKey.isNotEmpty && rootKey != 'item') {
+          deps.add(rootKey);
+        }
+      }
+    }
+
+    collectFromTemplate(node.filterQuery);
+    collectFromTemplate(node.dataUrl);
+    return deps.isEmpty ? const <String>{} : Set<String>.unmodifiable(deps);
+  }
+
+  _ResolvedRemoteUrl _resolveEffectiveRemoteUrl(
+    FormioComponentSchema node,
+    Map<String, Object?> dataSnapshot, {
+    Map<String, Object?>? rowData,
+  }) {
+    final rawBase = node.dataUrl?.trim() ?? '';
+    if (rawBase.isEmpty) {
+      return const _ResolvedRemoteUrl(url: null);
+    }
+
+    final effectiveRow = rowData ?? dataSnapshot;
+    final contextMap = <String, Object?>{
+      'data': dataSnapshot,
+      'row': effectiveRow,
+      ...dataSnapshot,
+      ...?rowData,
+    };
+
+    var resolvedBase = rawBase;
+    if (rawBase.contains('{{')) {
+      var missingUrlToken = false;
+      resolvedBase = rawBase.replaceAllMapped(_remoteTemplateTokenRegex, (m) {
+        final val = JsonLogicEvaluator.lookupPath(contextMap, m.group(1)!);
+        final str = val?.toString().trim() ?? '';
+        if (str.isEmpty || str.toLowerCase() == 'null') {
+          missingUrlToken = true;
+          return '';
+        }
+        return Uri.encodeComponent(str);
+      });
+      if (missingUrlToken) {
+        return const _ResolvedRemoteUrl(url: null, hasUnresolvedFilter: true);
+      }
+    }
+
+    final queryAdditions = <String>[];
+    final rawFilter = node.filterQuery?.trim() ?? '';
+    if (rawFilter.isNotEmpty) {
+      var missingFilterToken = false;
+      final interpolatedFilter = rawFilter.replaceAllMapped(
+        _remoteTemplateTokenRegex,
+        (m) {
+          final val = JsonLogicEvaluator.lookupPath(contextMap, m.group(1)!);
+          final str = val?.toString().trim() ?? '';
+          if (str.isEmpty || str.toLowerCase() == 'null') {
+            missingFilterToken = true;
+            return '';
+          }
+          return str;
+        },
+      ).trim();
+      if (missingFilterToken) {
+        return const _ResolvedRemoteUrl(url: null, hasUnresolvedFilter: true);
+      }
+      if (interpolatedFilter.isNotEmpty) {
+        final normalizedFilter =
+            interpolatedFilter.startsWith('?') ||
+                interpolatedFilter.startsWith('&')
+            ? interpolatedFilter.substring(1)
+            : interpolatedFilter;
+        queryAdditions.add(normalizedFilter.replaceAll(' ', '%20'));
+      }
+    }
+
+    final rawSelectFields = node.selectFields?.trim() ?? '';
+    if (rawSelectFields.isNotEmpty &&
+        !resolvedBase.toLowerCase().contains('select=')) {
+      queryAdditions.add('select=${Uri.encodeQueryComponent(rawSelectFields)}');
+    }
+
+    if (queryAdditions.isEmpty) {
+      return _ResolvedRemoteUrl(url: resolvedBase);
+    }
+    final separator = resolvedBase.contains('?') ? '&' : '?';
+    return _ResolvedRemoteUrl(
+      url: '$resolvedBase$separator${queryAdditions.join('&')}',
+    );
+  }
+
+  void _refreshDependentRemoteSelects(Set<String> changedKeys) {
+    if (_disposed ||
+        networkAdapter == null ||
+        _dependentRemoteSlots.isEmpty ||
+        changedKeys.isEmpty) {
+      return;
+    }
+
+    Map<String, Object?>? snapshot;
+    final multiSlotKeysToSync = <String>{};
+    final fetchGroups = <String, ({String url, List<_NodeSlot> slots})>{};
+
+    for (final slot in _dependentRemoteSlots) {
+      if (identical(_slotByNode[slot.node], slot) == false) continue;
+      final deps = slot.remoteDependencyKeys;
+      final matches = deps.contains('*') || deps.any(changedKeys.contains);
+      if (!matches) continue;
+
+      final node = slot.node;
+      var nextState = slot.notifier.value;
+      if (node.clearOnRefresh &&
+          !slot.isGridColumnTemplate &&
+          nextState.value != null) {
+        nextState = nextState.copyWith(value: null, setValueNull: true);
+      }
+
+      snapshot ??= toSubmissionMap(includeHidden: true);
+      final resolved = _resolveEffectiveRemoteUrl(node, snapshot);
+
+      if (resolved.hasUnresolvedFilter || resolved.url == null) {
+        slot.remoteRequestId++;
+        slot.lastResolvedRemoteUrl = null;
+        slot.notifier.value = nextState.copyWith(
+          isLoadingOptions: false,
+          remoteOptions: const <FormioSelectOption>[],
+        );
+        if (!slot.isGridColumnTemplate &&
+            node.key.isNotEmpty &&
+            (_slotsByKey[node.key]?.length ?? 0) > 1) {
+          multiSlotKeysToSync.add(node.key);
+        }
+        continue;
+      }
+
+      if (node.lazyLoad) {
+        if (slot.lastResolvedRemoteUrl != resolved.url) {
+          slot.remoteRequestId++;
+          slot.lastResolvedRemoteUrl = null;
+          slot.notifier.value = FormioFieldState(
+            value: nextState.value,
+            errorText: nextState.errorText,
+            isVisible: nextState.isVisible,
+            isDisabled: nextState.isDisabled,
+            isRequired: nextState.isRequired,
+            isTouched: nextState.isTouched,
+            isDirty: nextState.isDirty,
+          );
+          if (!slot.isGridColumnTemplate &&
+              node.key.isNotEmpty &&
+              (_slotsByKey[node.key]?.length ?? 0) > 1) {
+            multiSlotKeysToSync.add(node.key);
+          }
+        } else if (nextState != slot.notifier.value) {
+          slot.notifier.value = nextState;
+        }
+        continue;
+      }
+
+      if (nextState != slot.notifier.value) {
+        slot.notifier.value = nextState;
+      }
+
+      if (slot.lastResolvedRemoteUrl == resolved.url &&
+          slot.notifier.value.remoteOptions != null &&
+          node.filterQuery != null &&
+          node.filterQuery!.isNotEmpty) {
+        continue;
+      }
+
+      final sig =
+          '${resolved.url!}\u0000${node.selectValuesPath ?? ''}\u0000'
+          '${node.valueProperty}\u0000${node.labelProperty}\u0000'
+          '${node.itemTemplate ?? ''}';
+      final bucket = fetchGroups.putIfAbsent(
+        sig,
+        () => (url: resolved.url!, slots: <_NodeSlot>[]),
+      );
+      bucket.slots.add(slot);
+    }
+
+    for (final key in multiSlotKeysToSync) {
+      _syncKeyAggregateState(key);
+    }
+    for (final group in fetchGroups.values) {
+      unawaited(
+        _fetchRemoteOptionsForSlots(group.slots, resolvedUrl: group.url),
+      );
+    }
+  }
+
+  /// Ensures remote options for a `dataSrc: 'url'` [component] (including
+  /// `lazyLoad: true` fields and row-scoped `datagrid` columns) are loaded for
+  /// the current form / [rowData] state.
+  Future<void> ensureRemoteOptionsLoaded(
+    FormioComponentSchema component, {
+    Map<String, Object?>? rowData,
+  }) async {
+    if (_disposed ||
+        networkAdapter == null ||
+        component.type != 'select' ||
+        component.dataSrc != 'url' ||
+        component.dataUrl == null) {
+      return;
+    }
+
+    final slot = _ensureSlotForComponent(component);
+    final snapshot = toSubmissionMap(includeHidden: true);
+    final resolved = _resolveEffectiveRemoteUrl(
+      component,
+      snapshot,
+      rowData: rowData,
+    );
+
+    if (resolved.hasUnresolvedFilter || resolved.url == null) {
+      slot.lastResolvedRemoteUrl = null;
+      slot.notifier.value = slot.notifier.value.copyWith(
+        isLoadingOptions: false,
+        remoteOptions: const <FormioSelectOption>[],
+      );
+      if (!slot.isGridColumnTemplate &&
+          component.key.isNotEmpty &&
+          (_slotsByKey[component.key]?.length ?? 0) > 1) {
+        _syncKeyAggregateState(component.key);
+      }
+      return;
+    }
+
+    final current = slot.notifier.value;
+    if (slot.lastResolvedRemoteUrl == resolved.url &&
+        (current.isLoadingOptions || current.remoteOptions != null)) {
+      return;
+    }
+
+    await _fetchRemoteOptionsForSlots(<_NodeSlot>[
+      slot,
+    ], resolvedUrl: resolved.url!);
+  }
+
+  Future<void> _fetchRemoteOptionsForSlots(
+    List<_NodeSlot> targetSlots, {
+    String? resolvedUrl,
+  }) async {
     final adapter = networkAdapter;
     if (adapter == null || targetSlots.isEmpty || _disposed) return;
     final representative = targetSlots.first.node;
-    final url = representative.dataUrl;
+    final url = resolvedUrl ?? representative.dataUrl;
     if (url == null) return;
 
     final expectedRequestIds = <_NodeSlot, int>{};
@@ -1567,11 +2011,13 @@ class FormioController extends ChangeNotifier {
     for (final slot in targetSlots) {
       final nextId = slot.remoteRequestId + 1;
       slot.remoteRequestId = nextId;
+      slot.lastResolvedRemoteUrl = url;
       expectedRequestIds[slot] = nextId;
       slot.notifier.value = slot.notifier.value.copyWith(
         isLoadingOptions: true,
       );
-      if (slot.node.key.isNotEmpty &&
+      if (!slot.isGridColumnTemplate &&
+          slot.node.key.isNotEmpty &&
           (_slotsByKey[slot.node.key]?.length ?? 0) > 1) {
         multiSlotKeysToSync.add(slot.node.key);
       }
@@ -1594,7 +2040,9 @@ class FormioController extends ChangeNotifier {
       if (_disposed) return;
 
       Object? rawArray = payload;
-      if (representative.selectValuesPath != null && payload is Map) {
+      if (representative.selectValuesPath != null &&
+          representative.selectValuesPath!.isNotEmpty &&
+          payload is Map) {
         rawArray = JsonLogicEvaluator.lookupPath(
           payload,
           representative.selectValuesPath!,
@@ -1615,19 +2063,56 @@ class FormioController extends ChangeNotifier {
         }
       }
 
+      // Pre-strip HTML tags and detect simple `{{ item.Field }}` templates once
+      // before iterating so 1,000+ options parse in sub-millisecond O(N) time.
+      final rawTemplate = representative.itemTemplate;
+      final strippedTemplate = rawTemplate == null
+          ? null
+          : (rawTemplate.contains('<')
+                    ? rawTemplate.replaceAll(_htmlWrapperRegex, '')
+                    : rawTemplate)
+                .trim();
+      String? directItemField;
+      var isDirectWholeItemTemplate = false;
+      if (strippedTemplate != null && strippedTemplate.isNotEmpty) {
+        final tokens = _remoteTemplateTokenRegex
+            .allMatches(strippedTemplate)
+            .toList(growable: false);
+        if (tokens.length == 1 &&
+            tokens.first.start == 0 &&
+            tokens.first.end == strippedTemplate.length) {
+          final expr = tokens.first.group(1)!.trim();
+          if (expr == 'item') {
+            isDirectWholeItemTemplate = true;
+          } else {
+            directItemField = _singleItemFieldTemplateRegex
+                .firstMatch(expr)
+                ?.group(1);
+          }
+        }
+      }
+
       final options = <FormioSelectOption>[];
       if (rawArray is List<Object?>) {
         for (final Object? item in rawArray) {
           if (item is Map) {
-            final map = item.map(
-              (k, v) => MapEntry<String, Object?>(k.toString(), v),
-            );
-            final label = representative.itemTemplate != null
-                ? FormioExpressionEvaluator.interpolateTemplate(
-                    representative.itemTemplate!,
-                    <String, Object?>{'item': map},
-                  )
-                : null;
+            final map = item is Map<String, Object?>
+                ? item
+                : item.map(
+                    (k, v) => MapEntry<String, Object?>(k.toString(), v),
+                  );
+            String? label;
+            if (directItemField != null) {
+              label = map[directItemField]?.toString().trim();
+            } else if (strippedTemplate != null &&
+                strippedTemplate.isNotEmpty &&
+                !isDirectWholeItemTemplate) {
+              label = FormioExpressionEvaluator.interpolateTemplate(
+                strippedTemplate,
+                <String, Object?>{'item': map},
+                stripHtml: false,
+              ).trim();
+            }
             final parsed = FormioSelectOption.fromJson(
               map,
               valueProperty: representative.valueProperty,
@@ -1644,12 +2129,13 @@ class FormioController extends ChangeNotifier {
                   : parsed,
             );
           } else if (item != null) {
-            final label = representative.itemTemplate != null
-                ? FormioExpressionEvaluator.interpolateTemplate(
-                    representative.itemTemplate!,
+            final label = isDirectWholeItemTemplate || strippedTemplate == null
+                ? item.toString()
+                : FormioExpressionEvaluator.interpolateTemplate(
+                    strippedTemplate,
                     <String, Object?>{'item': item},
-                  )
-                : item.toString();
+                    stripHtml: false,
+                  ).trim();
             options.add(
               FormioSelectOption(
                 value: item,
@@ -1668,7 +2154,8 @@ class FormioController extends ChangeNotifier {
           isLoadingOptions: false,
           remoteOptions: immutableOptions,
         );
-        if (slot.node.key.isNotEmpty &&
+        if (!slot.isGridColumnTemplate &&
+            slot.node.key.isNotEmpty &&
             (_slotsByKey[slot.node.key]?.length ?? 0) > 1) {
           multiSlotKeysToSync.add(slot.node.key);
         }
@@ -1681,10 +2168,12 @@ class FormioController extends ChangeNotifier {
       multiSlotKeysToSync.clear();
       for (final slot in targetSlots) {
         if (!isSlotActive(slot)) continue;
+        slot.lastResolvedRemoteUrl = null;
         slot.notifier.value = slot.notifier.value.copyWith(
           isLoadingOptions: false,
         );
-        if (slot.node.key.isNotEmpty &&
+        if (!slot.isGridColumnTemplate &&
+            slot.node.key.isNotEmpty &&
             (_slotsByKey[slot.node.key]?.length ?? 0) > 1) {
           multiSlotKeysToSync.add(slot.node.key);
         }
@@ -1772,6 +2261,7 @@ class FormioController extends ChangeNotifier {
     _slotsByKey.clear();
     _componentsByKey.clear();
     _reactiveSlots.clear();
+    _dependentRemoteSlots.clear();
 
     for (final focusNode in _fallbackFocusNodes.values) {
       if (disposedFocusNodes.add(focusNode)) {

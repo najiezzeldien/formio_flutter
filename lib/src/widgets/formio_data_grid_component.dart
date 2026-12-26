@@ -387,6 +387,7 @@ class _FormioDataGridTableBodyRow extends StatelessWidget {
                 child: _FormioDataGridCellInput(
                   childSchema: columns[c],
                   cellValue: rowData[columns[c].key],
+                  rowData: rowData,
                   parentContext: contextData,
                   suppressChrome: true,
                   onChanged: (val) => onCellChanged(columns[c].key, val),
@@ -539,6 +540,7 @@ class _FormioDataGridCardItem extends StatelessWidget {
             _FormioDataGridCellInput(
               childSchema: columns[c],
               cellValue: rowData[columns[c].key],
+              rowData: rowData,
               parentContext: contextData,
               suppressChrome: false,
               onChanged: (val) => onCellChanged(columns[c].key, val),
@@ -556,6 +558,7 @@ class _FormioDataGridCellInput extends StatelessWidget {
   const _FormioDataGridCellInput({
     required this.childSchema,
     required this.cellValue,
+    required this.rowData,
     required this.parentContext,
     required this.suppressChrome,
     required this.onChanged,
@@ -563,16 +566,47 @@ class _FormioDataGridCellInput extends StatelessWidget {
 
   final FormioComponentSchema childSchema;
   final Object? cellValue;
+  final Map<String, Object?> rowData;
   final FormioComponentBuildContext parentContext;
   final bool suppressChrome;
   final ValueChanged<Object?> onChanged;
 
   @override
   Widget build(BuildContext context) {
+    if (childSchema.type == 'select' && childSchema.dataSrc == 'url') {
+      return ValueListenableBuilder<FormioFieldState>(
+        valueListenable: parentContext.controller.nodeListenable(childSchema),
+        builder: (cellCtx, colState, _) {
+          final remoteCellContext = FormioComponentBuildContext(
+            buildContext: cellCtx,
+            component: childSchema,
+            controller: parentContext.controller,
+            rowData: rowData,
+            fieldState: FormioFieldState(
+              value: cellValue,
+              isDisabled: parentContext.isReadOnly || childSchema.disabled,
+              isLoadingOptions: colState.isLoadingOptions,
+              remoteOptions: colState.remoteOptions,
+            ),
+            theme: parentContext.theme,
+            localizations: parentContext.localizations,
+            fileAdapter: parentContext.fileAdapter,
+            onChanged: onChanged,
+            buildChild: parentContext.buildChild,
+          );
+          return FormioChoiceComponent(
+            contextData: remoteCellContext,
+            suppressChrome: suppressChrome,
+          );
+        },
+      );
+    }
+
     final cellContext = FormioComponentBuildContext(
       buildContext: context,
       component: childSchema,
       controller: parentContext.controller,
+      rowData: rowData,
       fieldState: FormioFieldState(
         value: cellValue,
         isDisabled: parentContext.isReadOnly || childSchema.disabled,

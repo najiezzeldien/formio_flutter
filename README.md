@@ -38,7 +38,7 @@ Add `formio_kit` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  formio_kit: ^1.0.5
+  formio_kit: ^1.0.6
 ```
 
 Register `FormioLocalizationsDelegate.delegate` in your `MaterialApp` to unlock automatic `en` / `ar` (and custom locale) translations:

@@ -17,9 +17,18 @@ class FormioSelectOption {
     String valueProperty = 'value',
     String labelProperty = 'label',
   }) {
-    final rawValue = json[valueProperty] ?? json['value'] ?? json['id'] ?? '';
+    final rawValue =
+        (valueProperty.isEmpty ? json : json[valueProperty]) ??
+        json['value'] ??
+        json['Id'] ??
+        json['id'] ??
+        '';
     final rawLabel =
-        json[labelProperty] ?? json['label'] ?? json['name'] ?? rawValue;
+        json[labelProperty] ??
+        json['label'] ??
+        json['Name'] ??
+        json['name'] ??
+        (rawValue is Map ? '' : rawValue);
     return FormioSelectOption(
       value: rawValue,
       label: rawLabel.toString(),

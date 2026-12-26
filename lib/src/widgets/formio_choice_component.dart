@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../controller/formio_field_state.dart';
 import '../models/formio_select_option.dart';
 import '../registry/formio_component_build_context.dart';
 import '../theme/formio_presentation_styles.dart';
@@ -593,13 +594,21 @@ class _FormioAnchoredSelectFieldState
   }
 
   void _toggleMenu() {
-    if (widget.contextData.isReadOnly ||
-        widget.contextData.fieldState.isLoadingOptions) {
+    if (widget.contextData.isReadOnly) {
       return;
     }
     if (_isOpen) {
       _closeMenu();
       return;
+    }
+    final comp = widget.contextData.component;
+    if (comp.dataSrc == 'url') {
+      unawaited(
+        widget.contextData.controller.ensureRemoteOptionsLoaded(
+          comp,
+          rowData: widget.contextData.rowData,
+        ),
+      );
     }
     FocusManager.instance.primaryFocus?.unfocus();
     _measureTriggerGeometry();
@@ -748,6 +757,7 @@ class _FormioAnchoredSelectFieldState
               maxListHeight: _maxListHeight,
               options: options,
               selectedKeys: selectedKeys,
+              isLoading: isLoading,
               query: _query,
               searchController: _searchController,
               searchFocusNode: _searchFocusNode,
@@ -771,7 +781,7 @@ class _FormioAnchoredSelectFieldState
           isOpen: _isOpen,
           isLoading: isLoading,
           hasError: hasError,
-          onTap: (isReadOnly || isLoading) ? null : _toggleMenu,
+          onTap: isReadOnly ? null : _toggleMenu,
           onClear: _clearSelection,
           onRemoveChipKey: (k) => _removeSingleMultiChip(k, options),
         ),
@@ -802,15 +812,20 @@ class _FormioBottomSheetSelectField extends StatelessWidget {
   final FormioComponentBuildContext contextData;
   final bool suppressChrome;
 
-  Future<void> _openSheet(
-    BuildContext context,
-    List<FormioSelectOption> options,
-  ) async {
+  Future<void> _openSheet(BuildContext context) async {
     FocusManager.instance.primaryFocus?.unfocus();
     final capturedMaterial = Theme.of(context);
     final capturedDir = Directionality.of(context);
     final comp = contextData.component;
     final theme = contextData.theme;
+    if (comp.dataSrc == 'url') {
+      unawaited(
+        contextData.controller.ensureRemoteOptionsLoaded(
+          comp,
+          rowData: contextData.rowData,
+        ),
+      );
+    }
 
     await showModalBottomSheet<void>(
       context: context,
@@ -822,23 +837,30 @@ class _FormioBottomSheetSelectField extends StatelessWidget {
           child: FormioStyleScope(
             theme: theme,
             capturedMaterialTheme: capturedMaterial,
-            child: _FormioModalSelectSheet(
-              title: comp.label.trim().isNotEmpty
-                  ? comp.label.trim()
-                  : contextData.localizations.selectPlaceholder,
-              options: options,
-              initialSelectedKeys: _extractSelectedKeys(
-                contextData.fieldState.value,
-                multiple: comp.multiple,
-                options: options,
-                dataSrc: comp.dataSrc,
-              ),
-              multiple: comp.multiple,
-              searchHint: contextData.localizations.searchHint,
-              noResultsLabel: contextData.localizations.noResultsLabel,
-              doneLabel: contextData.localizations.doneLabel,
-              formTheme: theme,
-              onSelectionChanged: contextData.onChanged,
+            child: ValueListenableBuilder<FormioFieldState>(
+              valueListenable: contextData.controller.nodeListenable(comp),
+              builder: (listenableCtx, liveState, _) {
+                final liveOptions = liveState.remoteOptions ?? comp.options;
+                return _FormioModalSelectSheet(
+                  title: comp.label.trim().isNotEmpty
+                      ? comp.label.trim()
+                      : contextData.localizations.selectPlaceholder,
+                  options: liveOptions,
+                  isLoading: liveState.isLoadingOptions,
+                  initialSelectedKeys: _extractSelectedKeys(
+                    liveState.value ?? contextData.fieldState.value,
+                    multiple: comp.multiple,
+                    options: liveOptions,
+                    dataSrc: comp.dataSrc,
+                  ),
+                  multiple: comp.multiple,
+                  searchHint: contextData.localizations.searchHint,
+                  noResultsLabel: contextData.localizations.noResultsLabel,
+                  doneLabel: contextData.localizations.doneLabel,
+                  formTheme: theme,
+                  onSelectionChanged: contextData.onChanged,
+                );
+              },
             ),
           ),
         );
@@ -867,9 +889,7 @@ class _FormioBottomSheetSelectField extends StatelessWidget {
       isOpen: false,
       isLoading: isLoading,
       hasError: state.errorText != null,
-      onTap: (isReadOnly || isLoading)
-          ? null
-          : () => _openSheet(context, options),
+      onTap: isReadOnly ? null : () => _openSheet(context),
       onClear: () =>
           contextData.onChanged(comp.multiple ? const <Object?>[] : null),
       onRemoveChipKey: (key) {
@@ -1171,6 +1191,7 @@ class _FormioAnchoredSelectOverlay extends StatelessWidget {
     required this.maxListHeight,
     required this.options,
     required this.selectedKeys,
+    required this.isLoading,
     required this.query,
     required this.searchController,
     required this.searchFocusNode,
@@ -1188,6 +1209,7 @@ class _FormioAnchoredSelectOverlay extends StatelessWidget {
   final double maxListHeight;
   final List<FormioSelectOption> options;
   final Set<String> selectedKeys;
+  final bool isLoading;
   final String query;
   final TextEditingController searchController;
   final FocusNode searchFocusNode;
@@ -1209,10 +1231,13 @@ class _FormioAnchoredSelectOverlay extends StatelessWidget {
               .where((o) => o.label.toLowerCase().contains(trimmedQuery))
               .toList(growable: false);
 
-    final showSearchBox = options.length > 4 || trimmedQuery.isNotEmpty;
-    final computedListHeight = filtered.isEmpty
-        ? 56.0
-        : math.min(filtered.length * _itemExtent + 8.0, maxListHeight);
+    final showSearchBox =
+        !isLoading && (options.length > 4 || trimmedQuery.isNotEmpty);
+    final computedListHeight = (isLoading && options.isEmpty)
+        ? 76.0
+        : (filtered.isEmpty
+              ? 56.0
+              : math.min(filtered.length * _itemExtent + 8.0, maxListHeight));
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = formTheme.resolvePrimaryColor(context);
@@ -1351,39 +1376,53 @@ class _FormioAnchoredSelectOverlay extends StatelessWidget {
                     ),
                   SizedBox(
                     height: computedListHeight,
-                    child: filtered.isEmpty
+                    child: (isLoading && options.isEmpty)
                         ? Center(
-                            child: Padding(
-                              padding: const EdgeInsetsDirectional.symmetric(
-                                horizontal: 12,
-                              ),
-                              child: Text(
-                                noResultsLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: formTheme.effectiveHintTextStyle(
-                                  context,
-                                ),
+                            child: SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                color: primaryColor,
                               ),
                             ),
                           )
-                        : ListView.builder(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            itemExtent: _itemExtent,
-                            itemCount: filtered.length,
-                            itemBuilder: (itemContext, index) {
-                              final opt = filtered[index];
-                              final isSelected = selectedKeys.contains(
-                                opt.value.toString(),
-                              );
-                              return _FormioDropdownOptionRow(
-                                option: opt,
-                                isSelected: isSelected,
-                                formTheme: formTheme,
-                                onTap: () => onOptionTapped(opt),
-                              );
-                            },
-                          ),
+                        : (filtered.isEmpty
+                              ? Center(
+                                  child: Padding(
+                                    padding:
+                                        const EdgeInsetsDirectional.symmetric(
+                                          horizontal: 12,
+                                        ),
+                                    child: Text(
+                                      noResultsLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: formTheme.effectiveHintTextStyle(
+                                        context,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : ListView.builder(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 4,
+                                  ),
+                                  itemExtent: _itemExtent,
+                                  itemCount: filtered.length,
+                                  itemBuilder: (itemContext, index) {
+                                    final opt = filtered[index];
+                                    final isSelected = selectedKeys.contains(
+                                      opt.value.toString(),
+                                    );
+                                    return _FormioDropdownOptionRow(
+                                      option: opt,
+                                      isSelected: isSelected,
+                                      formTheme: formTheme,
+                                      onTap: () => onOptionTapped(opt),
+                                    );
+                                  },
+                                )),
                   ),
                 ],
               ),
@@ -1399,6 +1438,7 @@ class _FormioModalSelectSheet extends StatefulWidget {
   const _FormioModalSelectSheet({
     required this.title,
     required this.options,
+    required this.isLoading,
     required this.initialSelectedKeys,
     required this.multiple,
     required this.searchHint,
@@ -1410,6 +1450,7 @@ class _FormioModalSelectSheet extends StatefulWidget {
 
   final String title;
   final List<FormioSelectOption> options;
+  final bool isLoading;
   final Set<String> initialSelectedKeys;
   final bool multiple;
   final String searchHint;
@@ -1541,32 +1582,48 @@ class _FormioModalSelectSheetState extends State<_FormioModalSelectSheet> {
                 ),
               Divider(height: 1, color: borderColor),
               Flexible(
-                child: filtered.isEmpty
+                child: (widget.isLoading && widget.options.isEmpty)
                     ? Padding(
-                        padding: const EdgeInsets.all(28),
+                        padding: const EdgeInsets.all(32),
                         child: Center(
-                          child: Text(
-                            widget.noResultsLabel,
-                            style: formTheme.effectiveHintTextStyle(context),
+                          child: SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: primaryColor,
+                            ),
                           ),
                         ),
                       )
-                    : ListView.builder(
-                        shrinkWrap: true,
-                        itemExtent: 48.0,
-                        itemCount: filtered.length,
-                        itemBuilder: (itemContext, index) {
-                          final opt = filtered[index];
-                          return _FormioDropdownOptionRow(
-                            option: opt,
-                            isSelected: _selectedKeys.contains(
-                              opt.value.toString(),
-                            ),
-                            formTheme: formTheme,
-                            onTap: () => _handleOptionTap(opt),
-                          );
-                        },
-                      ),
+                    : (filtered.isEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.all(28),
+                              child: Center(
+                                child: Text(
+                                  widget.noResultsLabel,
+                                  style: formTheme.effectiveHintTextStyle(
+                                    context,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : ListView.builder(
+                              shrinkWrap: true,
+                              itemExtent: 48.0,
+                              itemCount: filtered.length,
+                              itemBuilder: (itemContext, index) {
+                                final opt = filtered[index];
+                                return _FormioDropdownOptionRow(
+                                  option: opt,
+                                  isSelected: _selectedKeys.contains(
+                                    opt.value.toString(),
+                                  ),
+                                  formTheme: formTheme,
+                                  onTap: () => _handleOptionTap(opt),
+                                );
+                              },
+                            )),
               ),
             ],
           ),

@@ -67,6 +67,11 @@ class FormioExpressionEvaluator {
     }
   }
 
+  static final RegExp _templatePlaceholderRegex = RegExp(
+    r'\{\{\s*([a-zA-Z0-9_.$]+)\s*\}\}',
+  );
+  static final RegExp _htmlTagStripRegex = RegExp(r'<[^>]*>');
+
   /// Interpolates `{{ path.to.value }}` placeholders inside [template] using
   /// [context], stripping HTML wrapper tags when [stripHtml] is `true`.
   static String interpolateTemplate(
@@ -74,15 +79,16 @@ class FormioExpressionEvaluator {
     Map<String, Object?> context, {
     bool stripHtml = true,
   }) {
-    final replaced = template.replaceAllMapped(
-      RegExp(r'\{\{\s*([a-zA-Z0-9_.$]+)\s*\}\}'),
-      (match) {
-        final path = match.group(1)!;
-        final resolved = JsonLogicEvaluator.lookupPath(context, path);
-        return resolved?.toString() ?? '';
-      },
-    );
-    if (!stripHtml) return replaced;
-    return replaced.replaceAll(RegExp(r'<[^>]*>'), '').trim();
+    final source = stripHtml && template.contains('<')
+        ? template.replaceAll(_htmlTagStripRegex, '')
+        : template;
+    final replaced = source.replaceAllMapped(_templatePlaceholderRegex, (
+      match,
+    ) {
+      final path = match.group(1)!;
+      final resolved = JsonLogicEvaluator.lookupPath(context, path);
+      return resolved?.toString() ?? '';
+    });
+    return stripHtml ? replaced.trim() : replaced;
   }
 }

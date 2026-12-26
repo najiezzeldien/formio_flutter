@@ -42,6 +42,12 @@ class FormioComponentSchema {
     this.dateFormat,
     this.dataSrc = 'values',
     this.dataUrl,
+    this.lazyLoad = false,
+    this.refreshOn,
+    this.clearOnRefresh = false,
+    this.filterQuery,
+    this.searchField,
+    this.selectFields,
     this.valueProperty = 'value',
     this.labelProperty = 'label',
     this.itemTemplate,
@@ -68,10 +74,16 @@ class FormioComponentSchema {
     final widgetMap = _asStringKeyedMap(json['widget']);
     final resolvedWidgetType = _resolveWidgetType(json['widget'], widgetMap);
 
-    final valueProp = _nonEmpty(json['valueProperty']) ?? 'value';
+    final dataSrc = (_nonEmpty(json['dataSrc']) ?? 'values').toLowerCase();
+    final hasExplicitEmptyValueProp =
+        dataSrc == 'url' &&
+        json['valueProperty'] is String &&
+        (json['valueProperty']! as String).trim().isEmpty;
+    final valueProp = hasExplicitEmptyValueProp
+        ? ''
+        : (_nonEmpty(json['valueProperty']) ?? 'value');
     final templateStr = _nonEmpty(json['template']);
     final labelProp = _extractLabelPropFromTemplate(templateStr) ?? 'label';
-    final dataSrc = (_nonEmpty(json['dataSrc']) ?? 'values').toLowerCase();
 
     final parsedOptions = _parseOptions(
       json: json,
@@ -157,6 +169,12 @@ class FormioComponentSchema {
       dateFormat: dateFormat,
       dataSrc: dataSrc,
       dataUrl: _nonEmpty(dataMap?['url']) ?? _nonEmpty(json['url']),
+      lazyLoad: json['lazyLoad'] == true,
+      refreshOn: _nonEmpty(json['refreshOn']),
+      clearOnRefresh: json['clearOnRefresh'] == true,
+      filterQuery: _nonEmpty(json['filter']),
+      searchField: _nonEmpty(json['searchField']),
+      selectFields: _nonEmpty(json['selectFields']),
       valueProperty: valueProp,
       labelProperty: labelProp,
       itemTemplate: templateStr,
@@ -279,6 +297,29 @@ class FormioComponentSchema {
   /// Endpoint URL when [dataSrc] equals `'url'`.
   final String? dataUrl;
 
+  /// Whether remote options (`dataSrc == 'url'`) should defer loading until
+  /// the user opens the selector (unless an initial value requires label
+  /// resolution).
+  final bool lazyLoad;
+
+  /// Optional sibling field key (or `'data'` / `'any'`) triggering a remote
+  /// options refresh whenever its value changes.
+  final String? refreshOn;
+
+  /// Whether refreshing remote options via [refreshOn] clears the current
+  /// selection.
+  final bool clearOnRefresh;
+
+  /// Optional Form.io query filter template appended to [dataUrl] (for example
+  /// `ProjectId={{row.ProjectId}}` or `$filter=Project eq {{data.ProjectId}}`).
+  final String? filterQuery;
+
+  /// Optional server-side search query parameter name.
+  final String? searchField;
+
+  /// Optional comma-separated list of fields requested from remote endpoints.
+  final String? selectFields;
+
   /// JSON property extracted as the wire value of remote/custom options.
   final String valueProperty;
 
@@ -383,6 +424,12 @@ class FormioComponentSchema {
       dateFormat: dateFormat,
       dataSrc: dataSrc,
       dataUrl: dataUrl,
+      lazyLoad: lazyLoad,
+      refreshOn: refreshOn,
+      clearOnRefresh: clearOnRefresh,
+      filterQuery: filterQuery,
+      searchField: searchField,
+      selectFields: selectFields,
       valueProperty: valueProperty,
       labelProperty: labelProperty,
       itemTemplate: itemTemplate,

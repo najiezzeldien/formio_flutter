@@ -6,6 +6,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:formio_kit/formio_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
+class _RecordingNetworkAdapter implements FormioNetworkAdapter {
+  _RecordingNetworkAdapter(this.handler);
+
+  final Future<Object?> Function(String url, FormioComponentSchema component)
+  handler;
+  final List<String> requestedUrls = <String>[];
+
+  @override
+  Future<Object?> fetchJson({
+    required String url,
+    required FormioComponentSchema component,
+    Map<String, String> headers = const <String, String>{},
+  }) {
+    requestedUrls.add(url);
+    return handler(url, component);
+  }
+}
+
 void main() {
   Widget wrapApp(Widget child) {
     return MaterialApp(
@@ -960,6 +978,198 @@ void main() {
         expect(find.text('00/00/0000'), findsNothing);
         expect(find.text('0'), findsNothing);
         expect(find.text('null'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'defers lazyLoad=true remote selects until tapped, interpolates dependent filter={{row.ProjectId}}, and hydrates DataGrid remote select columns',
+      (tester) async {
+        final adapter = _RecordingNetworkAdapter((url, _) async {
+          if (url.startsWith('https://example.com/api/Projects')) {
+            return <String, Object?>{
+              'value': <Map<String, Object?>>[
+                <String, Object?>{'Id': 5, 'Name': 'مشروع النخيل'},
+                <String, Object?>{'Id': 9, 'Name': 'مشروع الياسمين'},
+              ],
+            };
+          }
+          if (url == 'https://example.com/api/AqdDocs?ProjectId=5') {
+            return <String, Object?>{
+              'value': <Map<String, Object?>>[
+                <String, Object?>{'Id': 501, 'DocDetails': 'عقد النخيل #501'},
+              ],
+            };
+          }
+          if (url == 'https://example.com/api/AqdDocs?ProjectId=9') {
+            return <String, Object?>{
+              'value': <Map<String, Object?>>[
+                <String, Object?>{'Id': 901, 'DocDetails': 'عقد الياسمين #901'},
+              ],
+            };
+          }
+          if (url == 'https://example.com/api/Customers') {
+            return <String, Object?>{
+              'value': <Map<String, Object?>>[
+                <String, Object?>{'Id': 77, 'Name': 'شركة المدار'},
+              ],
+            };
+          }
+          if (url == 'https://example.com/api/Departments') {
+            return <String, Object?>{
+              'value': <Map<String, Object?>>[
+                <String, Object?>{'Id': 12, 'Name': 'إدارة الأملاك'},
+              ],
+            };
+          }
+          return const <Object?>[];
+        });
+
+        final schema = FormioSchema.fromJson(const <String, Object?>{
+          'components': <Map<String, Object?>>[
+            <String, Object?>{
+              'type': 'select',
+              'key': 'ProjectId',
+              'label': 'المشروع',
+              'dataSrc': 'url',
+              'lazyLoad': false,
+              'selectValues': 'value',
+              'valueProperty': 'Id',
+              'template': '<span>{{ item.Name }}</span>',
+              'data': <String, Object?>{
+                'url': 'https://example.com/api/Projects',
+              },
+            },
+            <String, Object?>{
+              'type': 'select',
+              'key': 'Aqdname',
+              'label': 'العقد',
+              'dataSrc': 'url',
+              'lazyLoad': true,
+              'clearOnRefresh': true,
+              'filter': 'ProjectId={{row.ProjectId}}',
+              'selectValues': 'value',
+              'valueProperty': 'Id',
+              'template': '<span>{{ item.DocDetails }}</span>',
+              'data': <String, Object?>{
+                'url': 'https://example.com/api/AqdDocs',
+              },
+            },
+            <String, Object?>{
+              'type': 'select',
+              'key': 'custmername',
+              'label': 'المستأجر',
+              'dataSrc': 'url',
+              'lazyLoad': true,
+              'selectValues': 'value',
+              'valueProperty': 'Id',
+              'template': '<span>{{ item.Name }}</span>',
+              'data': <String, Object?>{
+                'url': 'https://example.com/api/Customers',
+              },
+            },
+            <String, Object?>{
+              'type': 'datagrid',
+              'key': 'handoverRows',
+              'label': 'التسليم',
+              'components': <Map<String, Object?>>[
+                <String, Object?>{
+                  'type': 'select',
+                  'key': 'deptId',
+                  'label': 'الإدارة',
+                  'dataSrc': 'url',
+                  'lazyLoad': true,
+                  'selectValues': 'value',
+                  'valueProperty': 'Id',
+                  'template': '<span>{{ item.Name }}</span>',
+                  'data': <String, Object?>{
+                    'url': 'https://example.com/api/Departments',
+                  },
+                },
+              ],
+            },
+          ],
+        });
+
+        final controller = FormioController(
+          schema: schema,
+          networkAdapter: adapter,
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          wrapApp(
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: FormioForm(controller: controller),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Only eager `ProjectId` fetched on open — zero eager calls for lazy selects!
+        expect(
+          adapter.requestedUrls,
+          equals(<String>['https://example.com/api/Projects']),
+        );
+
+        // Select ProjectId = 5 ("مشروع النخيل")
+        final placeholders = find.text(
+          FormioLocalizations.en.selectPlaceholder,
+        );
+        await tester.tap(placeholders.at(0));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('مشروع النخيل'));
+        await tester.pumpAndSettle();
+        expect(controller.getValue('ProjectId'), equals(5));
+
+        // Tap lazy `العقد` -> fetches filtered `?ProjectId=5` on demand and populates!
+        await tester.tap(
+          find.text(FormioLocalizations.en.selectPlaceholder).at(0),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          adapter.requestedUrls.contains(
+            'https://example.com/api/AqdDocs?ProjectId=5',
+          ),
+          isTrue,
+        );
+        await tester.tap(find.text('عقد النخيل #501'));
+        await tester.pumpAndSettle();
+        expect(controller.getValue('Aqdname'), equals(501));
+
+        // Changing ProjectId to 9 clears & invalidates Aqdname (`clearOnRefresh: true`)
+        controller.setValue('ProjectId', 9);
+        await tester.pumpAndSettle();
+        expect(controller.getValue('Aqdname'), isNull);
+
+        await tester.tap(
+          find.text(FormioLocalizations.en.selectPlaceholder).at(0),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          adapter.requestedUrls.contains(
+            'https://example.com/api/AqdDocs?ProjectId=9',
+          ),
+          isTrue,
+        );
+        await tester.tap(find.text('عقد الياسمين #901'));
+        await tester.pumpAndSettle();
+        expect(controller.getValue('Aqdname'), equals(901));
+
+        // Tap DataGrid lazy remote select column -> loads Departments without polluting root keys!
+        await tester.tap(
+          find.text(FormioLocalizations.en.selectPlaceholder).last,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          adapter.requestedUrls.contains('https://example.com/api/Departments'),
+          isTrue,
+        );
+        await tester.tap(find.text('إدارة الأملاك'));
+        await tester.pumpAndSettle();
+        expect(controller.toSubmissionMap().containsKey('deptId'), isFalse);
+        final rows = controller.getValue('handoverRows')! as List<Object?>;
+        expect((rows.first! as Map<Object?, Object?>)['deptId'], equals(12));
       },
     );
   });
