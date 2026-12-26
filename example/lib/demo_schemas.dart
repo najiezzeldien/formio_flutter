@@ -25,6 +25,7 @@ abstract final class DemoSchemas {
         'الحسابات المالية الدقيقة (FormioDecimal)',
     'Unit Price (SAR)': 'سعر الوحدة (ريال سعودي)',
     'Quantity': 'الكمية',
+    'Shipping Weight (kg)': 'وزن الشحنة (كجم)',
     'Subtotal (SAR)': 'الإجمالي قبل الضريبة (SAR)',
     'VAT 15% (SAR)': 'ضريبة القيمة المضافة 15% (SAR)',
     'Grand Total (SAR)': 'الإجمالي شامل الضريبة (SAR)',
@@ -40,6 +41,7 @@ abstract final class DemoSchemas {
     'Notes': 'ملاحظات إضافية',
     'Supporting Quotation': 'عرض السعر المرفق',
     'Authorized Signature': 'توقيع صاحب الصلاحية',
+    'I confirm internal procurement policy (persistent: client-only)': 'أقر بمطابقة سياسة المشتريات الداخلية (حقل محلي client-only لا يُرسل للخادم)',
     'Submit Request': 'إرسال واعتماد الطلب',
     'Employee Onboarding Wizard': 'معالج مباشرة موظف جديد',
     'Identity & Contact': 'الهوية والتواصل',
@@ -302,7 +304,7 @@ abstract final class DemoSchemas {
               'key': 'priceCols',
               'columns': <Map<String, Object?>>[
                 <String, Object?>{
-                  'width': 6,
+                  'width': 4,
                   'components': <Map<String, Object?>>[
                     <String, Object?>{
                       'type': 'currency',
@@ -315,7 +317,7 @@ abstract final class DemoSchemas {
                   ],
                 },
                 <String, Object?>{
-                  'width': 6,
+                  'width': 4,
                   'components': <Map<String, Object?>>[
                     <String, Object?>{
                       'type': 'number',
@@ -328,6 +330,18 @@ abstract final class DemoSchemas {
                         'min': 1,
                         'max': 500,
                       },
+                    },
+                  ],
+                },
+                <String, Object?>{
+                  'width': 4,
+                  'components': <Map<String, Object?>>[
+                    <String, Object?>{
+                      'type': 'number',
+                      'key': 'shippingWeightKg',
+                      'label': 'Shipping Weight (kg)',
+                      'suffix': 'kg',
+                      'defaultValue': '12.75',
                     },
                   ],
                 },
@@ -450,6 +464,14 @@ abstract final class DemoSchemas {
           'key': 'authorizedSignature',
           'label': 'Authorized Signature',
           'validate': <String, Object?>{'required': true},
+        },
+        <String, Object?>{
+          'type': 'checkbox',
+          'key': 'confirmPolicyClientOnly',
+          'label':
+              'I confirm internal procurement policy (persistent: client-only)',
+          'persistent': 'client-only',
+          'defaultValue': true,
         },
         <String, Object?>{
           'type': 'button',
@@ -716,6 +738,7 @@ abstract final class DemoSchemas {
     'commercialRegistration': '1010654321',
     'unitPrice': '1250.50',
     'quantity': 3,
+    'shippingWeightKg': '12.75',
     'subtotal': '3751.50',
     'vatAmount': '562.73',
     'grandTotal': '4314.23',

@@ -11,6 +11,7 @@ class FormioPrimaryActionButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.expandWidth = false,
+    this.isLoading = false,
     super.key,
   });
 
@@ -26,6 +27,10 @@ class FormioPrimaryActionButton extends StatelessWidget {
   /// Whether the button expands horizontally to fill its parent constraint.
   final bool expandWidth;
 
+  /// Whether an asynchronous submission is in progress, disabling taps and
+  /// rendering a compact inline progress spinner.
+  final bool isLoading;
+
   @override
   Widget build(BuildContext context) {
     final theme = FormioTheme.of(context);
@@ -35,21 +40,24 @@ class FormioPrimaryActionButton extends StatelessWidget {
       context,
       foregroundColor: foreground,
     );
+    final effectiveOnPressed = isLoading ? null : onPressed;
 
     if (theme.primaryButtonGradient != null) {
       return Opacity(
-        opacity: onPressed == null ? 0.5 : 1.0,
+        opacity: effectiveOnPressed != null ? 1.0 : (isLoading ? 0.85 : 0.5),
         child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: theme.primaryButtonGradient,
             borderRadius: radius,
-            boxShadow: onPressed == null ? null : theme.primaryButtonBoxShadow,
+            boxShadow: effectiveOnPressed == null
+                ? null
+                : theme.primaryButtonBoxShadow,
           ),
           child: Material(
             color: Colors.transparent,
             child: InkWell(
               borderRadius: radius,
-              onTap: onPressed,
+              onTap: effectiveOnPressed,
               child: Padding(
                 padding: const EdgeInsetsDirectional.symmetric(
                   horizontal: 20,
@@ -61,7 +69,17 @@ class FormioPrimaryActionButton extends StatelessWidget {
                       : MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    if (icon != null) ...<Widget>[
+                    if (isLoading) ...<Widget>[
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: foreground,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ] else if (icon != null) ...<Widget>[
                       Icon(icon, color: foreground, size: 18),
                       const SizedBox(width: 6),
                     ],
@@ -93,9 +111,22 @@ class FormioPrimaryActionButton extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: radius),
     );
 
+    if (isLoading) {
+      return FilledButton.icon(
+        onPressed: null,
+        style: buttonStyle,
+        icon: const SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2.2),
+        ),
+        label: Text(label),
+      );
+    }
+
     if (icon != null) {
       return FilledButton.icon(
-        onPressed: onPressed,
+        onPressed: effectiveOnPressed,
         style: buttonStyle,
         icon: Icon(icon, size: 18),
         label: Text(label),
@@ -103,7 +134,7 @@ class FormioPrimaryActionButton extends StatelessWidget {
     }
 
     return FilledButton(
-      onPressed: onPressed,
+      onPressed: effectiveOnPressed,
       style: buttonStyle,
       child: Text(label),
     );

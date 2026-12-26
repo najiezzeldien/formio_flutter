@@ -121,6 +121,10 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   final Set<int> _visitedTabs = <int>{0};
   bool _enterpriseReadOnly = false;
   bool _viewerUsesSchema = true;
+  FormioDecimalSerialization _decimalMode =
+      FormioDecimalSerialization.exactString;
+  bool _useFormioServerEnvelope = false;
+  bool _includeNulls = false;
   FormioSelectPresentation _customSelectMode =
       FormioSelectPresentation.anchored;
   FormioDataGridPresentation _customGridMode =
@@ -128,6 +132,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   FormioFilePresentation _customFileMode = FormioFilePresentation.dropzone;
   bool _useGradientPreset = false;
 
+  late final FormioController _enterpriseController;
   late final TextEditingController _liveJsonController;
   late final DemoEnvironmentAdapters _adapters;
   final ValueNotifier<int?> _draftFieldCount = ValueNotifier<int?>(null);
@@ -140,6 +145,13 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
     _adapters = DemoEnvironmentAdapters(
       resolveLanguageCode: () => widget.locale.languageCode,
       onPreviewFile: _showFilePreview,
+    );
+    _enterpriseController = FormioController(
+      schema: DemoSchemas.enterpriseSchema(widget.locale.languageCode),
+      timezone: FormioTimezone.asiaRiyadh,
+      networkAdapter: _adapters,
+      decimalSerialization: _decimalMode,
+      onDraftChanged: (draft) => _draftFieldCount.value = draft.length,
     );
     const initialPlaygroundMap = <String, Object?>{
       'display': 'form',
@@ -194,11 +206,72 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant _StudioHomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.locale.languageCode != oldWidget.locale.languageCode) {
+      _enterpriseController.updateSchema(
+        DemoSchemas.enterpriseSchema(widget.locale.languageCode),
+      );
+    }
+  }
+
+  @override
   void dispose() {
+    _enterpriseController.dispose();
     _tabIndex.dispose();
     _draftFieldCount.dispose();
     _liveJsonController.dispose();
     super.dispose();
+  }
+
+  void _cycleDecimalSerialization() {
+    final next = switch (_decimalMode) {
+      FormioDecimalSerialization.exactString =>
+        FormioDecimalSerialization.numbersOnly,
+      FormioDecimalSerialization.numbersOnly =>
+        FormioDecimalSerialization.jsonNumber,
+      FormioDecimalSerialization.jsonNumber =>
+        FormioDecimalSerialization.exactString,
+    };
+    setState(() {
+      _decimalMode = next;
+      _enterpriseController.decimalSerialization = next;
+    });
+  }
+
+  void _simulateServer422() {
+    final loc = ExampleLocalizations.of(context)!;
+    _enterpriseController.setFieldErrors(<String, String>{
+      'data.workEmail': loc.simulated422EmailError,
+    });
+  }
+
+  Future<void> _handleEnterpriseSubmit(
+    Map<String, Object?> validatedData,
+  ) async {
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    if (!mounted) return;
+    final sanitizedData = _includeNulls
+        ? _enterpriseController.toSubmissionMap(includeNulls: true)
+        : validatedData;
+    final displayPayload = _useFormioServerEnvelope
+        ? _enterpriseController.toFormioSubmission(
+            includeNulls: _includeNulls,
+            metadata: <String, Object?>{
+              'timezone': 'Asia/Riyadh',
+              'locale': widget.locale.languageCode,
+            },
+          )
+        : sanitizedData;
+    _showSubmissionDialog(displayPayload, viewerData: validatedData);
+  }
+
+  Future<void> _handleAsyncFormSubmit(
+    Map<String, Object?> validatedData,
+  ) async {
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    if (!mounted) return;
+    _showSubmissionDialog(validatedData);
   }
 
   void _showFilePreview(FormioFileData file) {
@@ -209,8 +282,11 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
       ..showSnackBar(SnackBar(content: Text(loc.sampleFilePicked(file.name))));
   }
 
-  void _showSubmissionDialog(Map<String, Object?> payload) {
-    setState(() => _lastSubmittedPayload = payload);
+  void _showSubmissionDialog(
+    Map<String, Object?> payload, {
+    Map<String, Object?>? viewerData,
+  }) {
+    setState(() => _lastSubmittedPayload = viewerData ?? payload);
     final loc = ExampleLocalizations.of(context)!;
     final prettyJson = const JsonEncoder.withIndent('  ').convert(payload);
 
@@ -276,22 +352,27 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
 
     final tabs = <Widget>[
       _EnterpriseStudioTab(
-        bannerText: loc.enterpriseBanner,
-        editableLabel: loc.modeEditable,
-        readOnlyLabel: loc.modeReadOnly,
+        loc: loc,
         isReadOnly: _enterpriseReadOnly,
         onReadOnlyChanged: (val) => setState(() => _enterpriseReadOnly = val),
+        controller: _enterpriseController,
         schema: DemoSchemas.enterpriseSchema(lang),
         adapters: _adapters,
-        onDraftChanged: (draft) => _draftFieldCount.value = draft.length,
+        decimalMode: _decimalMode,
+        useFormioEnvelope: _useFormioServerEnvelope,
+        includeNulls: _includeNulls,
+        onCycleDecimalMode: _cycleDecimalSerialization,
+        onToggleEnvelope: (v) => setState(() => _useFormioServerEnvelope = v),
+        onToggleIncludeNulls: (v) => setState(() => _includeNulls = v),
+        onSimulate422: _simulateServer422,
         onValidationFailed: _showValidationSnackBar,
-        onSubmit: _showSubmissionDialog,
+        onSubmit: _handleEnterpriseSubmit,
       ),
       _WizardStudioTab(
         bannerText: loc.wizardBanner,
         schema: DemoSchemas.wizardSchema(lang),
         onValidationFailed: _showValidationSnackBar,
-        onSubmit: _showSubmissionDialog,
+        onSubmit: _handleAsyncFormSubmit,
       ),
       _CustomDesignStudioTab(
         loc: loc,
@@ -307,7 +388,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
         onFileModeChanged: (m) => setState(() => _customFileMode = m),
         onGradientPresetChanged: (v) => setState(() => _useGradientPreset = v),
         onValidationFailed: _showValidationSnackBar,
-        onSubmit: _showSubmissionDialog,
+        onSubmit: _handleAsyncFormSubmit,
       ),
       _ViewerPlaygroundStudioTab(
         loc: loc,
@@ -480,37 +561,53 @@ class _StudioInfoBanner extends StatelessWidget {
 
 class _EnterpriseStudioTab extends StatelessWidget {
   const _EnterpriseStudioTab({
-    required this.bannerText,
-    required this.editableLabel,
-    required this.readOnlyLabel,
+    required this.loc,
     required this.isReadOnly,
     required this.onReadOnlyChanged,
+    required this.controller,
     required this.schema,
     required this.adapters,
-    required this.onDraftChanged,
+    required this.decimalMode,
+    required this.useFormioEnvelope,
+    required this.includeNulls,
+    required this.onCycleDecimalMode,
+    required this.onToggleEnvelope,
+    required this.onToggleIncludeNulls,
+    required this.onSimulate422,
     required this.onValidationFailed,
     required this.onSubmit,
   });
 
-  final String bannerText;
-  final String editableLabel;
-  final String readOnlyLabel;
+  final ExampleLocalizations loc;
   final bool isReadOnly;
   final ValueChanged<bool> onReadOnlyChanged;
+  final FormioController controller;
   final FormioSchema schema;
   final DemoEnvironmentAdapters adapters;
-  final ValueChanged<Map<String, Object?>> onDraftChanged;
+  final FormioDecimalSerialization decimalMode;
+  final bool useFormioEnvelope;
+  final bool includeNulls;
+  final VoidCallback onCycleDecimalMode;
+  final ValueChanged<bool> onToggleEnvelope;
+  final ValueChanged<bool> onToggleIncludeNulls;
+  final VoidCallback onSimulate422;
   final ValueChanged<List<String>> onValidationFailed;
-  final ValueChanged<Map<String, Object?>> onSubmit;
+  final FormioSubmitCallback onSubmit;
 
   @override
   Widget build(BuildContext context) {
+    final decimalLabel = switch (decimalMode) {
+      FormioDecimalSerialization.exactString => loc.decimalExactString,
+      FormioDecimalSerialization.numbersOnly => loc.decimalNumbersOnly,
+      FormioDecimalSerialization.jsonNumber => loc.decimalJsonNumber,
+    };
+
     return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: <Widget>[
         SliverToBoxAdapter(
           child: _StudioInfoBanner(
-            message: bannerText,
+            message: loc.enterpriseBanner,
             icon: Icons.bolt_rounded,
           ),
         ),
@@ -523,12 +620,12 @@ class _EnterpriseStudioTab extends StatelessWidget {
                 ButtonSegment<bool>(
                   value: false,
                   icon: const Icon(Icons.edit_note_rounded, size: 18),
-                  label: Text(editableLabel),
+                  label: Text(loc.modeEditable),
                 ),
                 ButtonSegment<bool>(
                   value: true,
                   icon: const Icon(Icons.lock_outline_rounded, size: 18),
-                  label: Text(readOnlyLabel),
+                  label: Text(loc.modeReadOnly),
                 ),
               ],
               selected: <bool>{isReadOnly},
@@ -536,20 +633,61 @@ class _EnterpriseStudioTab extends StatelessWidget {
             ),
           ),
         ),
-        FormioForm.sliver(
-          key: ValueKey<bool>(isReadOnly),
-          schema: schema,
-          readOnly: isReadOnly,
-          initialData: isReadOnly
-              ? DemoSchemas.sampleSubmissionData
-              : const <String, Object?>{},
-          timezone: FormioTimezone.asiaRiyadh,
-          networkAdapter: adapters,
-          fileAdapter: adapters,
-          onDraftChanged: onDraftChanged,
-          onValidationFailed: onValidationFailed,
-          onSubmit: onSubmit,
-        ),
+        if (!isReadOnly)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 2),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  ChoiceChip(
+                    label: Text(decimalLabel),
+                    selected:
+                        decimalMode != FormioDecimalSerialization.exactString,
+                    onSelected: (_) => onCycleDecimalMode(),
+                  ),
+                  ChoiceChip(
+                    label: Text(
+                      useFormioEnvelope
+                          ? loc.envelopeFormioServer
+                          : loc.envelopeRawData,
+                    ),
+                    selected: useFormioEnvelope,
+                    onSelected: onToggleEnvelope,
+                  ),
+                  FilterChip(
+                    label: Text(loc.patchIncludeNulls),
+                    selected: includeNulls,
+                    onSelected: onToggleIncludeNulls,
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.cloud_off_rounded, size: 16),
+                    label: Text(loc.simulate422Chip),
+                    onPressed: onSimulate422,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (isReadOnly)
+          FormioForm.sliver(
+            key: const ValueKey<String>('enterprise_readonly'),
+            schema: schema,
+            readOnly: true,
+            initialData: DemoSchemas.sampleSubmissionData,
+            timezone: FormioTimezone.asiaRiyadh,
+            networkAdapter: adapters,
+            fileAdapter: adapters,
+          )
+        else
+          FormioForm.sliver(
+            key: const ValueKey<String>('enterprise_editable'),
+            controller: controller,
+            fileAdapter: adapters,
+            onValidationFailed: onValidationFailed,
+            onSubmit: onSubmit,
+          ),
       ],
     );
   }
@@ -566,7 +704,7 @@ class _WizardStudioTab extends StatelessWidget {
   final String bannerText;
   final FormioSchema schema;
   final ValueChanged<List<String>> onValidationFailed;
-  final ValueChanged<Map<String, Object?>> onSubmit;
+  final FormioSubmitCallback onSubmit;
 
   @override
   Widget build(BuildContext context) {
@@ -620,7 +758,7 @@ class _CustomDesignStudioTab extends StatelessWidget {
   final ValueChanged<FormioFilePresentation> onFileModeChanged;
   final ValueChanged<bool> onGradientPresetChanged;
   final ValueChanged<List<String>> onValidationFailed;
-  final ValueChanged<Map<String, Object?>> onSubmit;
+  final FormioSubmitCallback onSubmit;
 
   @override
   Widget build(BuildContext context) {

@@ -114,4 +114,29 @@ class ExampleLocalizationsEn extends ExampleLocalizations {
   String sampleFilePicked(String fileName) {
     return 'Previewing $fileName';
   }
+
+  @override
+  String get decimalExactString => 'Decimals: String';
+
+  @override
+  String get decimalNumbersOnly => 'Decimals: Numbers Only';
+
+  @override
+  String get decimalJsonNumber => 'Decimals: JSON num';
+
+  @override
+  String get envelopeRawData => 'Payload: data';
+
+  @override
+  String get envelopeFormioServer => 'Payload: Form.io Envelope';
+
+  @override
+  String get patchIncludeNulls => 'PATCH: includeNulls';
+
+  @override
+  String get simulate422Chip => 'Simulate HTTP 422';
+
+  @override
+  String get simulated422EmailError =>
+      'Server 422: Work email is already registered to another cost center.';
 }

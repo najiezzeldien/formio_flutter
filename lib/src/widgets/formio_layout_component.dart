@@ -204,70 +204,69 @@ class _FormioResponsiveColumns extends StatelessWidget {
   }
 }
 
-class _FormioTabsContainer extends StatefulWidget {
+class _FormioTabsContainer extends StatelessWidget {
   const _FormioTabsContainer({required this.contextData});
 
   final FormioComponentBuildContext contextData;
 
   @override
-  State<_FormioTabsContainer> createState() => _FormioTabsContainerState();
-}
-
-class _FormioTabsContainerState extends State<_FormioTabsContainer> {
-  int _selectedTabIndex = 0;
-
-  @override
   Widget build(BuildContext context) {
-    final comp = widget.contextData.component;
+    final comp = contextData.component;
     if (comp.components.isEmpty) return const SizedBox.shrink();
-    final safeIndex = _selectedTabIndex.clamp(0, comp.components.length - 1);
-    final theme = widget.contextData.theme;
+    final controller = contextData.controller;
+    final theme = contextData.theme;
     final borderColor = theme.resolveBorderColor(context);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.resolveSurfaceColor(context),
-        borderRadius: BorderRadius.circular(theme.panelBorderRadius),
-        border: Border.all(color: borderColor),
-        boxShadow: theme.panelBoxShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 6),
-            child: Wrap(
-              runSpacing: 8,
-              children: <Widget>[
-                for (var i = 0; i < comp.components.length; i++)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 8),
-                    child: ChoiceChip(
-                      label: Text(
-                        comp.components[i].label,
-                        style: theme.effectiveOptionTextStyle(
-                          context,
-                          isSelected: i == safeIndex,
+    return ValueListenableBuilder<int>(
+      valueListenable: controller.tabIndexListenable(comp),
+      builder: (tabsContext, selectedIndex, _) {
+        final safeIndex = selectedIndex.clamp(0, comp.components.length - 1);
+        return Container(
+          decoration: BoxDecoration(
+            color: theme.resolveSurfaceColor(tabsContext),
+            borderRadius: BorderRadius.circular(theme.panelBorderRadius),
+            border: Border.all(color: borderColor),
+            boxShadow: theme.panelBoxShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 6),
+                child: Wrap(
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (var i = 0; i < comp.components.length; i++)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        child: ChoiceChip(
+                          label: Text(
+                            comp.components[i].label,
+                            style: theme.effectiveOptionTextStyle(
+                              tabsContext,
+                              isSelected: i == safeIndex,
+                            ),
+                          ),
+                          selected: i == safeIndex,
+                          onSelected: (_) => controller.setTabIndex(comp, i),
                         ),
                       ),
-                      selected: i == safeIndex,
-                      onSelected: (_) => setState(() => _selectedTabIndex = i),
-                    ),
-                  ),
-              ],
-            ),
+                  ],
+                ),
+              ),
+              Divider(height: 1, color: borderColor),
+              Padding(
+                padding: theme.panelPadding,
+                child: _FormioVerticalChildren(
+                  contextData: contextData,
+                  items: comp.components[safeIndex].components,
+                ),
+              ),
+            ],
           ),
-          Divider(height: 1, color: borderColor),
-          Padding(
-            padding: theme.panelPadding,
-            child: _FormioVerticalChildren(
-              contextData: widget.contextData,
-              items: comp.components[safeIndex].components,
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -456,27 +455,49 @@ class _FormioActionButton extends StatelessWidget {
               : contextData.localizations.submitLabel);
 
     if (comp.action == 'reset') {
-      return OutlinedButton(
-        onPressed: contextData.isReadOnly ? null : _handleTap,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: theme.resolvePrimaryColor(context),
-          side: BorderSide(color: theme.resolveBorderColor(context)),
-          textStyle: theme.effectiveButtonTextStyle(context),
-          padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: 20,
-            vertical: 14,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(theme.inputBorderRadius),
-          ),
-        ),
-        child: Text(label),
+      return ValueListenableBuilder<bool>(
+        valueListenable: contextData.controller.isSubmittingListenable,
+        builder: (btnContext, isSubmitting, _) {
+          return OutlinedButton(
+            onPressed: (contextData.isReadOnly || isSubmitting)
+                ? null
+                : _handleTap,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: theme.resolvePrimaryColor(btnContext),
+              side: BorderSide(color: theme.resolveBorderColor(btnContext)),
+              textStyle: theme.effectiveButtonTextStyle(btnContext),
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: 20,
+                vertical: 14,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(theme.inputBorderRadius),
+              ),
+            ),
+            child: Text(label),
+          );
+        },
       );
     }
 
-    return FormioPrimaryActionButton(
-      label: label,
-      onPressed: contextData.isReadOnly ? null : _handleTap,
+    if (comp.action == 'event') {
+      return FormioPrimaryActionButton(
+        label: label,
+        onPressed: contextData.isReadOnly ? null : _handleTap,
+      );
+    }
+
+    return ValueListenableBuilder<bool>(
+      valueListenable: contextData.controller.isSubmittingListenable,
+      builder: (btnContext, isSubmitting, _) {
+        return FormioPrimaryActionButton(
+          label: label,
+          isLoading: isSubmitting,
+          onPressed: (contextData.isReadOnly || isSubmitting)
+              ? null
+              : _handleTap,
+        );
+      },
     );
   }
 }

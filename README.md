@@ -27,7 +27,7 @@ Originally architected and maintained by **Naji Ezzeldien ([@najiezzeldien](http
 | **Monetary Precision** | IEEE-754 `double` rounding drift (`0.1 + 0.2 != 0.3`) | **Exact `BigInt`-backed `FormioDecimal`** (`SAR` ZATCA 2-decimal `awayFromZero`, `LYD` 3-decimal `downwardTruncation`, `USD`, `EUR`) |
 | **Design Customization** | Locked into hardcoded Material widgets | **Universal `FormioThemeData` presentation modes** (`anchored`/`bottomSheet` selects, `table`/`cards` grids, `matrix`/`cards` surveys, `dropzone`/`button` files, full `fontFamily` & Dark Mode) + **`FormioComponentRegistry`** |
 | **Remote & Cascading Selects** | Eagerly fetches every endpoint at startup | **On-demand `lazyLoad: true`**, cascading `filter` (`{{ data.* }}` / `{{ row.* }}`) + `refreshOn` + `clearOnRefresh`, DataGrid column sharing, and zero-waste `readOnly` hydration |
-| **Dependency Footprint** | Forces `dio`, `http`, `file_picker`, `image_picker`, or old `intl ^0.18` | **Zero I/O Bloat** via clean `FormioNetworkAdapter` & `FormioFileAdapter` interfaces |
+| **Dependency Footprint** | Forces `dio`, `http`, `file_picker`, `image_picker`, or old `intl ^0.18` | **Zero I/O Bloat & Universal Backend Fit** via `FormioNetworkAdapter`, `FormioFileAdapter`, `FormioDecimalSerialization`, `setFieldErrors` (`422`), `persistent`, async `onSubmit` lock, and `toFormioSubmission()` |
 | **Read-Only Submissions** | Blank spinner until remote schema finishes loading | **Zero-Latency `FormioSubmissionViewer`** renders raw JSON immediately and upgrades seamlessly when schema arrives |
 | **Bilingual RTL/LTR & Digits** | Partial English-only strings | **Built-in `ar` (RTL) & `en` (LTR)** + automatic Western numerals (`0123456789`) + UTC-to-timezone display boundaries |
 
@@ -39,7 +39,7 @@ Add `formio_kit` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  formio_kit: ^1.1.0
+  formio_kit: ^1.2.0
 ```
 
 Register `FormioLocalizationsDelegate.delegate` in your `MaterialApp` to unlock automatic `en` / `ar` (and custom locale) translations:
@@ -372,6 +372,47 @@ Large forms with dozens of remote `dataSrc: "url"` dropdowns stay instant:
 * **Flatpickr calendar textfields & HTML icon affixes**: `textfield` components configured with `"widget": { "type": "calendar" }` automatically open date/time pickers while preserving date-only (`yyyy-MM-dd`) values, and embedded FontAwesome/Bootstrap HTML tags in `prefix`/`suffix` (such as `<i class="fa fa-calendar"></i>`) are cleanly converted into native Material icons.
 * **Per-node isolation for duplicate `component.key`s**: schemas that bind multiple visible inputs, conditional branches, or layout panels (`panel`, `columns`, `table`) to the same `key` render with zero `GlobalKey` or `FocusNode` collisions while keeping shared submission values synchronized in `O(1)` (`controller.nodeListenable(component)`).
 
+### 12. Universal Backend & REST API Integration (`FastAPI`, `ASP.NET`, `Laravel 422`, `Go`, `Firestore`, `Form.io Server`)
+
+`formio_kit` adapts cleanly to every backend contract without forcing an HTTP client:
+
+* **Decimal JSON serialization (`FormioDecimalSerialization`)**:
+  * `exactString` *(default)*: emits 53-bit safe integers as `int` and fractional/currency values as exact base-10 strings (`"1250.50"`) with zero float drift.
+  * `numbersOnly`: FinTech-safe hybrid emitting `number` fields as JSON `num` (`int` / `double`) while keeping `currency` fields as exact base-10 strings.
+  * `jsonNumber`: emits both `number` and `currency` fields (including cells inside `datagrid` / `editgrid` rows) as JSON `num` for strict numeric schemas (`Pydantic float`, `Go float64`, `System.Text.Json`, `Firestore` numeric queries), keeping integers above `2^53 - 1` as exact strings on Web/WASM.
+* **Async `onSubmit` double-submit lock & `HTTP 422 / 400` server error injection**:
+  * Returning a `Future` from `onSubmit` (or calling `controller.submit(...)`) automatically sets `controller.isSubmitting` (`isSubmittingListenable`), renders an inline loading spinner on the submit button (standard and Wizard), blocks duplicate taps, and always unlocks inside `try / finally`.
+  * `controller.setFieldErrors(errors)` maps backend field errors (`'workEmail'`, `'data.workEmail'`, or `'lineItems[0].unitPrice'`) directly under the matching inputs and smoothly scrolls (and switches Wizard steps) to the first invalid field.
+* **Form.io `persistent` (`false` / `'client-only'`), `PATCH` `includeNulls`, and official Form.io Server envelope**:
+  * Fields marked `"persistent": false` or `"persistent": "client-only"` (such as `confirmPassword`) remain available to live `JSONLogic` and `validate.custom` rules while automatically omitted from outbound `toSubmissionMap()` payloads.
+  * Pass `includeNulls: true` for `PATCH` / `PUT` null-clearing, `excludeKeys` (including `'gridKey.columnKey'`), or `valueTransformer`, or call `controller.toFormioSubmission(state: 'submitted', metadata: ...)` for `{ "data": {...}, "state": "submitted", "metadata": {...} }` endpoints.
+
+```dart
+FormioForm(
+  controller: controller,
+  // Async Future automatically locks the submit button & shows a spinner:
+  onSubmit: (data) async {
+    try {
+      final payload = controller.toSubmissionMap(
+        decimalSerialization: FormioDecimalSerialization.numbersOnly,
+        includeNulls: false,
+        excludeKeys: const {'internalDraftTag'},
+      );
+      await api.post('/v1/purchase-orders', data: payload);
+    } on ApiValidationException catch (e) {
+      // Highlights offending fields & scrolls/jumps Wizard to the first error:
+      controller.setFieldErrors(e.fieldErrors); // e.g. {'data.workEmail': 'Already registered'}
+    }
+  },
+);
+
+// Or build the official Form.io REST Server submission envelope:
+final envelope = controller.toFormioSubmission(
+  state: 'submitted',
+  metadata: {'timezone': 'Asia/Riyadh', 'client': 'flutter'},
+);
+```
+
 ---
 
 ## Supported Form.io Components & Features
@@ -383,7 +424,7 @@ Large forms with dozens of remote `dataSrc: "url"` dropdowns stay instant:
 * **Rich Media & Signatures**: `signature` (zero-dependency vector SVG pad with `RepaintBoundary` isolation), `file` (`dropzone` & `button` presentations, legacy URL/map normalization, clickable read-only download tiles via `FormioFileAdapter`).
 * **Repeating & Matrix Data**: `datagrid` (`adaptive`, `table`, `cards`, including column-shared remote selects), `editgrid`, `survey` (`adaptive`, `matrix`, `cards`).
 * **Structural & Multi-Step Layouts**: Multi-page `wizard` (`FormioWizardStepper`), `panel`, `fieldset`, `well`, responsive 12-unit `columns`, `tabs`, `table`, `container`, `htmlelement`, `content`, `button` (`submit`, `reset`, `event` with optional `primaryButtonGradient`), and `FormioSkeleton`.
-* **Logic, Multi-Line JS, `moment(...)` & Validation**: Pure-Dart `JsonLogicEvaluator` (including `reduce` and `_round`), Form.io dynamic `logic` triggers & property/value actions, `customDefaultValue`, AST-cached bounded `FormioExpressionEvaluator` (`if`/`else`, `for`/`while`, closures, `Array.reduce`/`map`/`filter`, `moment(...).diff/add/format`, `new Date(...)` comparisons & arithmetic, `Math.*`, `RegExp`, `tafqeet(...)`, and host-registered `customFunctions`), simple `when`/`eq` and Form.io v5 `conjunction` + `conditions[]` visibility rules, per-node duplicate-key isolation, `clearOnHide`, and runtime `FormioSchema.localize(dictionary)`.
+* **Logic, Multi-Line JS, `moment(...)` & Validation**: Pure-Dart `JsonLogicEvaluator` (including `reduce` and `_round`), Form.io dynamic `logic` triggers & property/value actions, `customDefaultValue`, AST-cached bounded `FormioExpressionEvaluator` (`if`/`else`, `for`/`while`, closures, `Array.reduce`/`map`/`filter`, `moment(...).diff/add/format`, `new Date(...)` comparisons & arithmetic, `Math.*`, `RegExp`, `tafqeet(...)`, and host-registered `customFunctions`), simple `when`/`eq` and Form.io v5 `conjunction` + `conditions[]` visibility rules, per-node duplicate-key isolation, `clearOnHide`, `persistent` (`true` / `false` / `'client-only'`), `setFieldErrors` (`HTTP 422 / 400`), `FormioDecimalSerialization`, async `onSubmit` double-submit lock, `toFormioSubmission()`, and runtime `FormioSchema.localize(dictionary)`.
 
 ---
 

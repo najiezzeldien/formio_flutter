@@ -60,6 +60,22 @@ class FormioDecimal implements Comparable<FormioDecimal> {
   /// or an exact base-10 `String` otherwise (never a lossy `double`).
   Object toJsonValue() => toSafeInt() ?? format();
 
+  /// Returns a JSON numeric value (`int` for 53-bit safe integers, `double` for
+  /// finite fractional values), falling back to an exact base-10 `String` only
+  /// when an integer exceeds the 53-bit Web/WASM safe integer range or a
+  /// fractional magnitude overflows IEEE-754 `double`.
+  Object toJsonNumber() {
+    final safeInt = toSafeInt();
+    if (safeInt != null) return safeInt;
+    final formatted = format();
+    if (_scale == 0) return formatted;
+    final asDouble = double.tryParse(formatted);
+    if (asDouble != null && asDouble.isFinite) {
+      return asDouble;
+    }
+    return formatted;
+  }
+
   /// Parses [input] into an exact [FormioDecimal].
   ///
   /// Automatically normalizes Arabic-Indic (`٠-٩`) and Eastern Arabic-Indic

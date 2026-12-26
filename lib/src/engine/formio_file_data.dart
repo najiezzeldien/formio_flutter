@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 /// Immutable metadata and optional in-memory payload for a Form.io `file` field.
@@ -60,6 +62,42 @@ class FormioFileData {
       url: trimmed,
       storage: trimmed.startsWith('data:') ? 'base64' : 'url',
     );
+  }
+
+  /// Parses any Form.io file field payload (`List`, single `Map`, JSON string,
+  /// or URL/path string) into normalized [FormioFileData] descriptors.
+  static List<FormioFileData> parseValue(Object? raw) {
+    if (raw == null) return const <FormioFileData>[];
+    if (raw is FormioFileData) return <FormioFileData>[raw];
+    if (raw is Map) {
+      return <FormioFileData>[
+        FormioFileData.fromJson(
+          raw.map((k, v) => MapEntry<String, Object?>(k.toString(), v)),
+        ),
+      ];
+    }
+    if (raw is String) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty || trimmed.toLowerCase() == 'null') {
+        return const <FormioFileData>[];
+      }
+      if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+        try {
+          return parseValue(jsonDecode(trimmed));
+        } on FormatException {
+          // Fall through to plain URL string handling.
+        }
+      }
+      return <FormioFileData>[FormioFileData.fromUrlString(trimmed)];
+    }
+    if (raw is List) {
+      final out = <FormioFileData>[];
+      for (final item in raw) {
+        out.addAll(parseValue(item));
+      }
+      return out;
+    }
+    return const <FormioFileData>[];
   }
 
   /// Extracts a human-readable basename from [raw], stripping query/fragment

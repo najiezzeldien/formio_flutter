@@ -15,8 +15,10 @@ import '../engine/json_logic_evaluator.dart';
 import '../localization/formio_localizations.dart';
 import '../models/formio_component_schema.dart';
 import '../models/formio_conditional_rule.dart';
+import '../models/formio_decimal_serialization.dart';
 import '../models/formio_schema.dart';
 import '../models/formio_select_option.dart';
+import '../models/formio_submit_callback.dart';
 import '../models/formio_validation_result.dart';
 import 'formio_field_state.dart';
 
@@ -89,6 +91,7 @@ class FormioController extends ChangeNotifier {
     this.onDraftChanged,
     this.draftDebounceDuration = const Duration(milliseconds: 450),
     this.autoValidateOnChange = true,
+    this.decimalSerialization = FormioDecimalSerialization.exactString,
     Map<String, FormioCustomFunction> customFunctions =
         const <String, FormioCustomFunction>{},
   }) : validator = customFunctions.isEmpty
@@ -136,6 +139,11 @@ class FormioController extends ChangeNotifier {
   /// Whether touched fields re-validate immediately as the user edits them.
   final bool autoValidateOnChange;
 
+  /// Default JSON serialization policy applied to `number` and `currency`
+  /// values when [toSubmissionMap] or [toFormioSubmission] is called without an
+  /// explicit per-call override.
+  FormioDecimalSerialization decimalSerialization;
+
   final Map<String, _FieldValueNotifier> _fieldNotifiers =
       <String, _FieldValueNotifier>{};
   final Map<FormioComponentSchema, _NodeSlot> _slotByNode =
@@ -147,6 +155,8 @@ class FormioController extends ChangeNotifier {
   final List<_NodeSlot> _dependentRemoteSlots = <_NodeSlot>[];
   final Map<String, FocusNode> _fallbackFocusNodes = <String, FocusNode>{};
   final Map<String, GlobalKey> _fallbackAnchorKeys = <String, GlobalKey>{};
+  final Map<String, ValueNotifier<int>> _tabIndexNotifiers =
+      <String, ValueNotifier<int>>{};
 
   final Set<_FieldValueNotifier> _pendingNotifiersToDispose =
       <_FieldValueNotifier>{};
@@ -154,6 +164,7 @@ class FormioController extends ChangeNotifier {
   bool _retirementScheduled = false;
 
   final ValueNotifier<int> _wizardStepNotifier = ValueNotifier<int>(0);
+  final ValueNotifier<bool> _isSubmittingNotifier = ValueNotifier<bool>(false);
   final StreamController<String> _customEventController =
       StreamController<String>.broadcast();
 
@@ -170,6 +181,13 @@ class FormioController extends ChangeNotifier {
   /// Current 0-based wizard step index.
   int get currentWizardStep => _wizardStepNotifier.value;
 
+  /// Reactive flag that remains `true` while an asynchronous [submit] callback
+  /// is in flight.
+  ValueListenable<bool> get isSubmittingListenable => _isSubmittingNotifier;
+
+  /// Whether an asynchronous [submit] operation is currently in flight.
+  bool get isSubmitting => _isSubmittingNotifier.value;
+
   /// Broadcast stream emitting custom button event names (`action: 'event'`).
   Stream<String> get customEvents => _customEventController.stream;
 
@@ -185,7 +203,7 @@ class FormioController extends ChangeNotifier {
     Map<String, Object?>? newInitialData,
   }) {
     if (_disposed) return;
-    final seed = newInitialData ?? toSubmissionMap(includeHidden: true);
+    final seed = newInitialData ?? _toEvaluationSnapshot(includeHidden: true);
     _schema = newSchema;
     if (newInitialData != null) {
       _initialData = Map<String, Object?>.unmodifiable(newInitialData);
@@ -404,7 +422,7 @@ class FormioController extends ChangeNotifier {
             slot.node.validation.jsonLogic != null ||
             slot.node.validation.customExpression != null;
         if (needsData) {
-          submissionSnapshot ??= toSubmissionMap();
+          submissionSnapshot ??= _toEvaluationSnapshot();
         }
         final err = _safeValidate(
           component: slot.node,
@@ -465,9 +483,98 @@ class FormioController extends ChangeNotifier {
   void reset() {
     if (_disposed) return;
     _wizardStepNotifier.value = 0;
+    for (final tabNotifier in _tabIndexNotifiers.values) {
+      tabNotifier.value = 0;
+    }
     _hydrateSchema(_initialData);
     _emitDataMutation();
     notifyListeners();
+  }
+
+  /// Returns a reactive 0-based active tab index [ValueListenable] for a
+  /// `type: 'tabs'` layout [tabsComponent], preserving tab selection across
+  /// virtualized scrolling and schema localization switches.
+  ValueListenable<int> tabIndexListenable(FormioComponentSchema tabsComponent) {
+    final slot = _ensureSlotForComponent(tabsComponent);
+    return _tabIndexNotifiers.putIfAbsent(
+      slot.structuralId,
+      () => ValueNotifier<int>(0),
+    );
+  }
+
+  /// Updates the active 0-based [tabIndex] for a `type: 'tabs'`
+  /// [tabsComponent].
+  void setTabIndex(FormioComponentSchema tabsComponent, int tabIndex) {
+    if (_disposed || tabsComponent.components.isEmpty) return;
+    final clamped = tabIndex.clamp(0, tabsComponent.components.length - 1);
+    final slot = _ensureSlotForComponent(tabsComponent);
+    final notifier = _tabIndexNotifiers.putIfAbsent(
+      slot.structuralId,
+      () => ValueNotifier<int>(0),
+    );
+    if (notifier.value != clamped) {
+      notifier.value = clamped;
+    }
+  }
+
+  bool _activateParentTabsForComponent(FormioComponentSchema target) {
+    var anySwitched = false;
+
+    bool containsTarget(FormioComponentSchema subtree) {
+      if (identical(subtree, target)) return true;
+      if (subtree.isRepeatingGrid) return false;
+      for (final child in subtree.components) {
+        if (containsTarget(child)) return true;
+      }
+      for (final col in subtree.columns) {
+        for (final child in col.components) {
+          if (containsTarget(child)) return true;
+        }
+      }
+      for (final row in subtree.tableRows) {
+        for (final cell in row) {
+          for (final child in cell) {
+            if (containsTarget(child)) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    void walk(List<FormioComponentSchema> nodes) {
+      for (final node in nodes) {
+        if (node.type == 'tabs') {
+          for (var i = 0; i < node.components.length; i++) {
+            if (containsTarget(node.components[i])) {
+              final slot = _ensureSlotForComponent(node);
+              final notifier = _tabIndexNotifiers.putIfAbsent(
+                slot.structuralId,
+                () => ValueNotifier<int>(0),
+              );
+              if (notifier.value != i) {
+                notifier.value = i;
+                anySwitched = true;
+              }
+              walk(node.components[i].components);
+              break;
+            }
+          }
+        } else if (!node.isRepeatingGrid) {
+          if (node.components.isNotEmpty) walk(node.components);
+          for (final col in node.columns) {
+            walk(col.components);
+          }
+          for (final row in node.tableRows) {
+            for (final cell in row) {
+              walk(cell);
+            }
+          }
+        }
+      }
+    }
+
+    walk(_schema.components);
+    return anySwitched;
   }
 
   /// Emits a custom button event name on [customEvents].
@@ -477,13 +584,11 @@ class FormioController extends ChangeNotifier {
     }
   }
 
-  /// Builds the sanitized Form.io `submission.data` map.
-  ///
-  /// Hidden fields whose schema specifies `clearOnHide: true` are omitted
-  /// unless [includeHidden] is `true`. When multiple input nodes share the same
-  /// `key`, the value is preserved as long as at least one bound input node is
-  /// visible or specifies `clearOnHide: false`.
-  Map<String, Object?> toSubmissionMap({bool includeHidden = false}) {
+  /// Builds the internal form data snapshot used by live expressions,
+  /// conditionals, remote filter templates, and cross-field validators
+  /// (including `"persistent": false` and `"persistent": "client-only"`
+  /// fields).
+  Map<String, Object?> _toEvaluationSnapshot({bool includeHidden = false}) {
     final output = <String, Object?>{};
     for (final entry in _fieldNotifiers.entries) {
       final slots = _slotsByKey[entry.key];
@@ -512,6 +617,515 @@ class FormioController extends ChangeNotifier {
       }
     }
     return output;
+  }
+
+  /// Builds the sanitized Form.io `submission.data` map ready for API
+  /// transport.
+  ///
+  /// * Hidden fields whose schema specifies `clearOnHide: true` are omitted
+  ///   unless [includeHidden] is `true`. When multiple input nodes share the
+  ///   same `key`, the value is preserved as long as at least one eligible
+  ///   bound input node is visible or specifies `clearOnHide: false`.
+  /// * Components declaring `"persistent": false` or
+  ///   `"persistent": "client-only"` are omitted unless [includeNonPersistent]
+  ///   is `true`.
+  /// * Unset (`null`) values are omitted unless [includeNulls] is `true`
+  ///   (useful for `PATCH` / `PUT` payloads that clear server fields via
+  ///   explicit `null` entries).
+  /// * Keys present in [excludeKeys] (as top-level keys like `'confirmEmail'`
+  ///   or dotted grid cell paths like `'lineItems.internalNote'`) are omitted.
+  /// * `number` and `currency` values (both top-level and inside `datagrid` /
+  ///   `editgrid` rows) are formatted according to [decimalSerialization]
+  ///   (defaulting to [FormioController.decimalSerialization]).
+  /// * When [valueTransformer] is supplied, each included entry is passed
+  ///   through it; returning `null` omits the key when [includeNulls] is
+  ///   `false`, or writes `null` when [includeNulls] is `true`.
+  Map<String, Object?> toSubmissionMap({
+    bool includeHidden = false,
+    bool includeNonPersistent = false,
+    bool includeNulls = false,
+    FormioDecimalSerialization? decimalSerialization,
+    Set<String> excludeKeys = const <String>{},
+    Object? Function(
+      String key,
+      Object? value,
+      FormioComponentSchema? component,
+    )?
+    valueTransformer,
+  }) {
+    final effectiveDecimalMode =
+        decimalSerialization ?? this.decimalSerialization;
+    final output = <String, Object?>{};
+    for (final entry in _fieldNotifiers.entries) {
+      final key = entry.key;
+      if (excludeKeys.contains(key)) continue;
+
+      final slots = _slotsByKey[key];
+      if (slots != null && slots.isNotEmpty) {
+        var hasInputNode = false;
+        var hasEligiblePersistentNode = false;
+        var anyEligibleVisible = false;
+        var anyEligiblePreservesOnHide = false;
+        for (final slot in slots) {
+          if (!slot.node.input) continue;
+          hasInputNode = true;
+          if (!includeNonPersistent &&
+              !slot.node.persistence.isSubmittedToServer) {
+            continue;
+          }
+          hasEligiblePersistentNode = true;
+          if (slot.notifier.value.isVisible) {
+            anyEligibleVisible = true;
+          }
+          if (!slot.node.clearOnHide) {
+            anyEligiblePreservesOnHide = true;
+          }
+        }
+        if (!hasInputNode || !hasEligiblePersistentNode) continue;
+        if (!includeHidden &&
+            !anyEligibleVisible &&
+            !anyEligiblePreservesOnHide) {
+          continue;
+        }
+      }
+
+      final comp = _componentsByKey[key];
+      var val = entry.value.value.value;
+      if (val == null && !includeNulls) {
+        continue;
+      }
+      if (val != null && comp != null) {
+        val = _serializeOutboundComponentValue(
+          val,
+          comp,
+          effectiveDecimalMode,
+          includeNonPersistent: includeNonPersistent,
+          excludeKeys: excludeKeys,
+          keyPrefix: key,
+        );
+      }
+      if (valueTransformer != null) {
+        val = valueTransformer(key, val, comp);
+        if (val == null && !includeNulls) {
+          continue;
+        }
+      }
+      output[key] = val;
+    }
+    return output;
+  }
+
+  /// Builds an official Form.io REST Server submission envelope
+  /// (`{ "data": {...}, "state": "submitted", "metadata": {...} }`).
+  ///
+  /// Ready for direct `POST /form/:formId/submission` or
+  /// `PUT /form/:formId/submission/:submissionId` calls (`state: 'submitted'`
+  /// or `state: 'draft'`). All filtering and serialization options are
+  /// forwarded to [toSubmissionMap].
+  Map<String, Object?> toFormioSubmission({
+    String state = 'submitted',
+    Map<String, Object?>? metadata,
+    bool includeHidden = false,
+    bool includeNonPersistent = false,
+    bool includeNulls = false,
+    FormioDecimalSerialization? decimalSerialization,
+    Set<String> excludeKeys = const <String>{},
+    Object? Function(
+      String key,
+      Object? value,
+      FormioComponentSchema? component,
+    )?
+    valueTransformer,
+  }) {
+    return <String, Object?>{
+      'data': toSubmissionMap(
+        includeHidden: includeHidden,
+        includeNonPersistent: includeNonPersistent,
+        includeNulls: includeNulls,
+        decimalSerialization: decimalSerialization,
+        excludeKeys: excludeKeys,
+        valueTransformer: valueTransformer,
+      ),
+      'state': state,
+      if (metadata != null) 'metadata': Map<String, Object?>.of(metadata),
+    };
+  }
+
+  Object? _serializeOutboundComponentValue(
+    Object val,
+    FormioComponentSchema comp,
+    FormioDecimalSerialization mode, {
+    required bool includeNonPersistent,
+    required Set<String> excludeKeys,
+    required String keyPrefix,
+  }) {
+    if (comp.type == 'currency') {
+      final decimal = FormioDecimal.tryParse(val);
+      if (decimal == null) return val;
+      final preset = FormioCurrencyPreset.fromCode(
+        comp.currencyCode,
+        overrideDecimalDigits: comp.decimalLimit,
+      );
+      if (mode == FormioDecimalSerialization.jsonNumber) {
+        return decimal
+            .round(
+              decimalDigits: preset.decimalDigits,
+              roundingMode: preset.roundingMode,
+            )
+            .toJsonNumber();
+      }
+      return decimal.format(
+        decimalDigits: preset.decimalDigits,
+        roundingMode: preset.roundingMode,
+      );
+    }
+
+    if (comp.type == 'number') {
+      final decimal = FormioDecimal.tryParse(val);
+      if (decimal == null) return val;
+      if (mode == FormioDecimalSerialization.numbersOnly ||
+          mode == FormioDecimalSerialization.jsonNumber) {
+        final quantized = comp.decimalLimit != null
+            ? decimal.round(decimalDigits: comp.decimalLimit!)
+            : decimal;
+        return quantized.toJsonNumber();
+      }
+      if (comp.decimalLimit != null && comp.decimalLimit! > 0) {
+        return decimal.format(decimalDigits: comp.decimalLimit);
+      }
+      return decimal.toJsonValue();
+    }
+
+    if (comp.isRepeatingGrid && val is List) {
+      final childByKey = <String, FormioComponentSchema>{};
+      void collectLeaves(List<FormioComponentSchema> nodes) {
+        for (final child in nodes) {
+          if (child.input && child.key.isNotEmpty) {
+            childByKey.putIfAbsent(child.key, () => child);
+          }
+          if (!child.isRepeatingGrid) {
+            if (child.components.isNotEmpty) collectLeaves(child.components);
+            for (final col in child.columns) {
+              collectLeaves(col.components);
+            }
+            for (final row in child.tableRows) {
+              for (final cell in row) {
+                collectLeaves(cell);
+              }
+            }
+          }
+        }
+      }
+
+      collectLeaves(comp.components);
+
+      final mappedRows = <Map<String, Object?>>[];
+      for (final Object? item in val) {
+        if (item is! Map) continue;
+        final rowOut = <String, Object?>{};
+        for (final cellEntry in item.entries) {
+          final cellKey = cellEntry.key.toString();
+          final dottedKey = '$keyPrefix.$cellKey';
+          if (excludeKeys.contains(dottedKey)) continue;
+          final childComp = childByKey[cellKey];
+          if (childComp != null &&
+              !includeNonPersistent &&
+              !childComp.persistence.isSubmittedToServer) {
+            continue;
+          }
+          final Object? rawCell = cellEntry.value;
+          rowOut[cellKey] = (rawCell != null && childComp != null)
+              ? _serializeOutboundComponentValue(
+                  rawCell,
+                  childComp,
+                  mode,
+                  includeNonPersistent: includeNonPersistent,
+                  excludeKeys: excludeKeys,
+                  keyPrefix: dottedKey,
+                )
+              : rawCell;
+        }
+        mappedRows.add(rowOut);
+      }
+      return mappedRows;
+    }
+
+    return val;
+  }
+
+  /// Injects or clears a single server-side validation [errorMessage] on field
+  /// [key] (accepting direct keys like `'workEmail'`, Form.io `'data.workEmail'`
+  /// paths, or nested grid paths like `'lineItems[0].qty'`).
+  ///
+  /// Pass `null` or an empty string as [errorMessage] to clear the field's
+  /// error. When [autoScroll] is `true` and [errorMessage] is non-empty,
+  /// scrolls the target component into view.
+  void setFieldError(
+    String key,
+    String? errorMessage, {
+    bool autoScroll = false,
+  }) {
+    if (_disposed) return;
+    final resolvedKey = _resolveServerErrorKey(key);
+    if (resolvedKey.isEmpty) return;
+    _applyErrorToKey(resolvedKey, errorMessage);
+    if (autoScroll && errorMessage != null && errorMessage.trim().isNotEmpty) {
+      unawaited(scrollToField(resolvedKey));
+    }
+  }
+
+  /// Applies a batch of backend validation [errors] (such as `HTTP 422` or
+  /// `HTTP 400` field error dictionaries) directly onto matching form fields.
+  ///
+  /// * Automatically normalizes `'data.<key>'` prefixes and maps nested grid
+  ///   row error paths (such as `'lineItems[0].unitCost'` or
+  ///   `'lineItems.0.unitCost'`) onto their parent grid component.
+  /// * When [clearExisting] is `true` (default), clears previous field errors
+  ///   not present in [errors].
+  /// * When [autoScrollToFirstError] is `true` (default), smoothly scrolls the
+  ///   viewport (and transitions Wizard steps if needed) to reveal the first
+  ///   affected component in visual schema order.
+  void setFieldErrors(
+    Map<String, String> errors, {
+    bool clearExisting = true,
+    bool autoScrollToFirstError = true,
+  }) {
+    if (_disposed) return;
+    final mergedByKey = <String, String>{};
+    for (final entry in errors.entries) {
+      final msg = entry.value.trim();
+      if (msg.isEmpty) continue;
+      final targetKey = _resolveServerErrorKey(entry.key);
+      if (targetKey.isEmpty) continue;
+      final existing = mergedByKey[targetKey];
+      if (existing == null) {
+        mergedByKey[targetKey] = msg;
+      } else if (!existing.split('\n').contains(msg)) {
+        mergedByKey[targetKey] = '$existing\n$msg';
+      }
+    }
+
+    if (clearExisting) {
+      _clearErrorsExcept(mergedByKey.keys.toSet());
+    }
+    for (final entry in mergedByKey.entries) {
+      _applyErrorToKey(entry.key, entry.value);
+    }
+
+    if (autoScrollToFirstError && mergedByKey.isNotEmpty) {
+      final errorKeys = mergedByKey.keys.toSet();
+      final firstComp =
+          _findFirstSchemaComponentForKeys(
+            _schema.components,
+            errorKeys,
+            requireVisible: true,
+          ) ??
+          _findFirstSchemaComponentForKeys(
+            _schema.components,
+            errorKeys,
+            requireVisible: false,
+          );
+      if (firstComp != null) {
+        unawaited(scrollToComponent(firstComp));
+      } else {
+        unawaited(scrollToField(mergedByKey.keys.first));
+      }
+    }
+  }
+
+  /// Clears all client-side and server-injected validation errors across every
+  /// field managed by this controller.
+  void clearErrors() {
+    if (_disposed) return;
+    _clearErrorsExcept(const <String>{});
+  }
+
+  /// Validates all visible fields and, when valid, invokes [onValidSubmit] with
+  /// [toSubmissionMap] while locking [isSubmitting] against duplicate taps.
+  ///
+  /// Returns `true` when validation succeeded and [onValidSubmit] completed, or
+  /// `false` if validation failed, [readOnly] is `true`, this controller is
+  /// disposed, or another submission is already in flight.
+  ///
+  /// [isSubmitting] always resets to `false` inside a `finally` block even when
+  /// an asynchronous [onValidSubmit] throws an exception.
+  Future<bool> submit({
+    required FormioSubmitCallback onValidSubmit,
+    ValueChanged<List<String>>? onValidationFailed,
+    FormioLocalizations? localizations,
+    bool autoScrollToFirstError = true,
+  }) async {
+    if (_disposed || readOnly || _isSubmittingNotifier.value) {
+      return false;
+    }
+    final result = validateAll(
+      localizations: localizations,
+      autoScrollToFirstError: autoScrollToFirstError,
+    );
+    if (!result.isValid) {
+      onValidationFailed?.call(result.errors);
+      return false;
+    }
+
+    final payload = toSubmissionMap();
+    _isSubmittingNotifier.value = true;
+    try {
+      final outcome = onValidSubmit(payload);
+      if (outcome is Future<void>) {
+        await outcome;
+      }
+      return true;
+    } finally {
+      if (!_disposed) {
+        _isSubmittingNotifier.value = false;
+      }
+    }
+  }
+
+  String _resolveServerErrorKey(String rawKey) {
+    final trimmed = rawKey.trim();
+    if (trimmed.isEmpty) return trimmed;
+    if (_slotsByKey.containsKey(trimmed) ||
+        _fieldNotifiers.containsKey(trimmed)) {
+      return trimmed;
+    }
+    final withoutData = trimmed.startsWith('data.')
+        ? trimmed.substring(5).trim()
+        : trimmed;
+    if (_slotsByKey.containsKey(withoutData) ||
+        _fieldNotifiers.containsKey(withoutData)) {
+      return withoutData;
+    }
+    final sepMatch = RegExp(r'[.\[]').firstMatch(withoutData);
+    if (sepMatch != null && sepMatch.start > 0) {
+      final rootKey = withoutData.substring(0, sepMatch.start);
+      if (_slotsByKey.containsKey(rootKey) ||
+          _fieldNotifiers.containsKey(rootKey)) {
+        return rootKey;
+      }
+    }
+    return withoutData;
+  }
+
+  void _applyErrorToKey(String targetKey, String? message) {
+    final cleaned = (message == null || message.trim().isEmpty)
+        ? null
+        : message.trim();
+    final slots = _slotsByKey[targetKey];
+    if (slots != null && slots.isNotEmpty) {
+      for (final slot in slots) {
+        if (!slot.node.input) continue;
+        final current = slot.notifier.value;
+        final showOnSlot = cleaned != null && current.isVisible;
+        final next = current.copyWith(
+          isTouched: cleaned != null ? true : current.isTouched,
+          errorText: showOnSlot ? cleaned : null,
+          clearError: !showOnSlot,
+        );
+        if (next != current) {
+          slot.notifier.value = next;
+        }
+      }
+      if (cleaned != null &&
+          !slots.any((s) => s.node.input && s.notifier.value.isVisible)) {
+        final fallback = _primarySlotForKey(targetKey);
+        if (fallback != null) {
+          fallback.notifier.value = fallback.notifier.value.copyWith(
+            isTouched: true,
+            errorText: cleaned,
+          );
+        }
+      }
+      if (slots.length > 1) {
+        _syncKeyAggregateState(targetKey);
+      } else if (_fieldNotifiers[targetKey] != null &&
+          !identical(_fieldNotifiers[targetKey], slots.first.notifier)) {
+        _fieldNotifiers[targetKey]!.value = slots.first.notifier.value;
+      }
+      return;
+    }
+
+    final notifier = _fieldNotifiers.putIfAbsent(
+      targetKey,
+      () => _FieldValueNotifier(const FormioFieldState()),
+    );
+    final current = notifier.value;
+    final next = current.copyWith(
+      isTouched: cleaned != null ? true : current.isTouched,
+      errorText: cleaned,
+      clearError: cleaned == null,
+    );
+    if (next != current) {
+      notifier.value = next;
+    }
+  }
+
+  void _clearErrorsExcept(Set<String> keepKeys) {
+    final multiSlotKeysToSync = <String>{};
+    for (final slot in _slotByNode.values) {
+      if (keepKeys.contains(slot.node.key)) continue;
+      final current = slot.notifier.value;
+      if (current.errorText != null) {
+        slot.notifier.value = current.copyWith(clearError: true);
+        if (slot.node.key.isNotEmpty &&
+            (_slotsByKey[slot.node.key]?.length ?? 0) > 1) {
+          multiSlotKeysToSync.add(slot.node.key);
+        }
+      }
+    }
+    _fieldNotifiers.forEach((key, notifier) {
+      if (keepKeys.contains(key)) return;
+      if (notifier.value.errorText != null) {
+        notifier.value = notifier.value.copyWith(clearError: true);
+      }
+    });
+    for (final key in multiSlotKeysToSync) {
+      _syncKeyAggregateState(key);
+    }
+  }
+
+  FormioComponentSchema? _findFirstSchemaComponentForKeys(
+    List<FormioComponentSchema> nodes,
+    Set<String> targetKeys, {
+    required bool requireVisible,
+  }) {
+    for (final node in nodes) {
+      final slotVisible =
+          _slotByNode[node]?.notifier.value.isVisible ?? !node.hidden;
+      if (requireVisible && (node.isPermanentlyHidden || !slotVisible)) {
+        continue;
+      }
+      if (node.input && targetKeys.contains(node.key)) {
+        return node;
+      }
+      if (!node.isRepeatingGrid) {
+        final inChildren = _findFirstSchemaComponentForKeys(
+          node.components,
+          targetKeys,
+          requireVisible: requireVisible,
+        );
+        if (inChildren != null) return inChildren;
+        for (final col in node.columns) {
+          final inCol = _findFirstSchemaComponentForKeys(
+            col.components,
+            targetKeys,
+            requireVisible: requireVisible,
+          );
+          if (inCol != null) return inCol;
+        }
+        for (final row in node.tableRows) {
+          for (final cell in row) {
+            final inCell = _findFirstSchemaComponentForKeys(
+              cell,
+              targetKeys,
+              requireVisible: requireVisible,
+            );
+            if (inCell != null) return inCell;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   /// Whether the current submission contains at least one meaningful user value.
@@ -578,12 +1192,17 @@ class FormioController extends ChangeNotifier {
     }
   }
 
-  /// Jumps directly to wizard step [stepIndex] when valid or moving backward.
-  void jumpToWizardStep(int stepIndex, {FormioLocalizations? localizations}) {
+  /// Jumps directly to wizard step [stepIndex] when valid, moving backward, or
+  /// when [validateCurrentStep] is `false`.
+  void jumpToWizardStep(
+    int stepIndex, {
+    FormioLocalizations? localizations,
+    bool validateCurrentStep = true,
+  }) {
     if (_disposed || !_schema.isWizard) return;
     final pages = _schema.wizardPages;
     if (stepIndex < 0 || stepIndex >= pages.length) return;
-    if (stepIndex <= _wizardStepNotifier.value) {
+    if (!validateCurrentStep || stepIndex <= _wizardStepNotifier.value) {
       _wizardStepNotifier.value = stepIndex;
       return;
     }
@@ -604,7 +1223,11 @@ class FormioController extends ChangeNotifier {
   /// Smoothly scrolls the enclosing [Scrollable] to reveal the specific
   /// [component] node above the soft keyboard and requests input focus if
   /// applicable.
-  Future<void> scrollToComponent(FormioComponentSchema component) {
+  Future<void> scrollToComponent(FormioComponentSchema component) async {
+    final switchedTab = _activateParentTabsForComponent(component);
+    if (switchedTab) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
     final compDelegate = revealComponentDelegate;
     if (compDelegate != null) return compDelegate(component);
     final keyDelegate = revealFieldDelegate;
@@ -686,7 +1309,7 @@ class FormioController extends ChangeNotifier {
     List<FormioComponentSchema> nodes,
     FormioLocalizations localizations,
   ) {
-    final data = toSubmissionMap();
+    final data = _toEvaluationSnapshot();
     final errors = <String, String>{};
     final multiSlotKeysToSync = <String>{};
     String? firstInvalidKey;
@@ -1184,7 +1807,7 @@ class FormioController extends ChangeNotifier {
     _recomputeConditionalsAndCalculations();
 
     if (candidateRemoteSlots.isNotEmpty && networkAdapter != null) {
-      final hydrationSnapshot = toSubmissionMap(includeHidden: true);
+      final hydrationSnapshot = _toEvaluationSnapshot(includeHidden: true);
       final eagerGroups = <String, ({String url, List<_NodeSlot> slots})>{};
 
       for (final slot in candidateRemoteSlots) {
@@ -1397,7 +2020,7 @@ class FormioController extends ChangeNotifier {
     for (var pass = 0; pass < maxPasses; pass++) {
       var anyMutated = false;
       multiSlotKeysToSync.clear();
-      final snapshot = toSubmissionMap();
+      final snapshot = _toEvaluationSnapshot();
       Map<String, Object?>? calcData;
 
       for (final slot in _reactiveSlots) {
@@ -1873,7 +2496,7 @@ class FormioController extends ChangeNotifier {
         nextState = nextState.copyWith(value: null, setValueNull: true);
       }
 
-      snapshot ??= toSubmissionMap(includeHidden: true);
+      snapshot ??= _toEvaluationSnapshot(includeHidden: true);
       final resolved = _resolveEffectiveRemoteUrl(node, snapshot);
 
       if (resolved.hasUnresolvedFilter || resolved.url == null) {
@@ -1963,7 +2586,7 @@ class FormioController extends ChangeNotifier {
     }
 
     final slot = _ensureSlotForComponent(component);
-    final snapshot = toSubmissionMap(includeHidden: true);
+    final snapshot = _toEvaluationSnapshot(includeHidden: true);
     final resolved = _resolveEffectiveRemoteUrl(
       component,
       snapshot,
@@ -2271,7 +2894,13 @@ class FormioController extends ChangeNotifier {
     _fallbackFocusNodes.clear();
     _fallbackAnchorKeys.clear();
 
+    for (final tabNotifier in _tabIndexNotifiers.values) {
+      tabNotifier.dispose();
+    }
+    _tabIndexNotifiers.clear();
+
     _wizardStepNotifier.dispose();
+    _isSubmittingNotifier.dispose();
     unawaited(_customEventController.close());
     super.dispose();
   }

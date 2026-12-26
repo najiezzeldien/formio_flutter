@@ -52,5 +52,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "decimalExactString": "Decimals: String",
+  "decimalNumbersOnly": "Decimals: Numbers Only",
+  "decimalJsonNumber": "Decimals: JSON num",
+  "envelopeRawData": "Payload: data",
+  "envelopeFormioServer": "Payload: Form.io Envelope",
+  "patchIncludeNulls": "PATCH: includeNulls",
+  "simulate422Chip": "Simulate HTTP 422",
+  "simulated422EmailError": "Server 422: Work email is already registered to another cost center."
 }

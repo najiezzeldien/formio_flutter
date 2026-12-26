@@ -1413,92 +1413,89 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets(
-      'viewer resolves chained string-currency calculateValue without concatenation '
-      'and anchored select unmounts safely while open',
-      (tester) async {
-        expect(
-          FormioFileData.cleanFileName(
-            r'https://cdn.example.com/docs/invoice_2026.pdf?sig=a$$b#page=1',
+    testWidgets('viewer resolves chained string-currency calculateValue without concatenation '
+        'and anchored select unmounts safely while open', (tester) async {
+      expect(
+        FormioFileData.cleanFileName(
+          r'https://cdn.example.com/docs/invoice_2026.pdf?sig=a$$b#page=1',
+        ),
+        equals('invoice_2026.pdf'),
+      );
+      expect(
+        FormioFileData.cleanFileName(
+          r'/uploads/20260099$$signed_agreement.pdf?download=1',
+        ),
+        equals('signed_agreement.pdf'),
+      );
+
+      final calcSchema = FormioSchema.fromJson(const <String, Object?>{
+        'components': <Map<String, Object?>>[
+          <String, Object?>{
+            'type': 'currency',
+            'key': 'subtotal',
+            'label': 'Subtotal',
+            'currency': 'SAR',
+          },
+          <String, Object?>{
+            'type': 'currency',
+            'key': 'vatAmount',
+            'label': 'VAT',
+            'currency': 'SAR',
+            'calculateValue': 'value = data.subtotal * 0.15;',
+          },
+          <String, Object?>{
+            'type': 'currency',
+            'key': 'grandTotal',
+            'label': 'Grand Total',
+            'currency': 'SAR',
+            'calculateValue': 'value = data.subtotal + data.vatAmount;',
+          },
+          <String, Object?>{
+            'type': 'select',
+            'key': 'tier',
+            'label': 'Tier',
+            'values': <Map<String, Object?>>[
+              <String, Object?>{'label': 'Standard', 'value': 'std'},
+              <String, Object?>{'label': 'Enterprise', 'value': 'ent'},
+            ],
+          },
+        ],
+      });
+
+      await tester.pumpWidget(
+        wrapApp(
+          Column(
+            children: <Widget>[
+              FormioSubmissionViewer(
+                schema: calcSchema,
+                showCurrencyInWords: true,
+                data: const <String, Object?>{
+                  'subtotal': '3,751.50',
+                  'vatAmount': null,
+                  'grandTotal': null,
+                },
+              ),
+              Expanded(child: FormioForm(schema: calcSchema)),
+            ],
           ),
-          equals('invoice_2026.pdf'),
-        );
-        expect(
-          FormioFileData.cleanFileName(
-            r'/uploads/20260099$$signed_agreement.pdf?download=1',
-          ),
-          equals('signed_agreement.pdf'),
-        );
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        final calcSchema = FormioSchema.fromJson(const <String, Object?>{
-          'components': <Map<String, Object?>>[
-            <String, Object?>{
-              'type': 'currency',
-              'key': 'subtotal',
-              'label': 'Subtotal',
-              'currency': 'SAR',
-            },
-            <String, Object?>{
-              'type': 'currency',
-              'key': 'vatAmount',
-              'label': 'VAT',
-              'currency': 'SAR',
-              'calculateValue': 'value = data.subtotal * 0.15;',
-            },
-            <String, Object?>{
-              'type': 'currency',
-              'key': 'grandTotal',
-              'label': 'Grand Total',
-              'currency': 'SAR',
-              'calculateValue': 'value = data.subtotal + data.vatAmount;',
-            },
-            <String, Object?>{
-              'type': 'select',
-              'key': 'tier',
-              'label': 'Tier',
-              'values': <Map<String, Object?>>[
-                <String, Object?>{'label': 'Standard', 'value': 'std'},
-                <String, Object?>{'label': 'Enterprise', 'value': 'ent'},
-              ],
-            },
-          ],
-        });
+      expect(find.text('562.73 SAR'), findsOneWidget);
+      expect(find.text('4,314.23 SAR'), findsOneWidget);
+      expect(
+        find.textContaining('Four Thousand Three Hundred Fourteen'),
+        findsOneWidget,
+      );
 
-        await tester.pumpWidget(
-          wrapApp(
-            Column(
-              children: <Widget>[
-                FormioSubmissionViewer(
-                  schema: calcSchema,
-                  showCurrencyInWords: true,
-                  data: const <String, Object?>{
-                    'subtotal': '3,751.50',
-                    'vatAmount': null,
-                    'grandTotal': null,
-                  },
-                ),
-                Expanded(child: FormioForm(schema: calcSchema)),
-              ],
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
+      // Open anchored dropdown and immediately unmount the entire widget tree.
+      await tester.tap(find.text('Select an option'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enterprise'), findsOneWidget);
 
-        expect(find.text('562.73 SAR'), findsOneWidget);
-        expect(find.text('4,314.23 SAR'), findsOneWidget);
-        expect(
-          find.textContaining('Four Thousand Three Hundred Fourteen'),
-          findsOneWidget,
-        );
-
-        // Open anchored dropdown and immediately unmount the entire widget tree.
-        await tester.tap(find.text('Select an option'));
-        await tester.pumpAndSettle();
-        expect(find.text('Enterprise'), findsOneWidget);
-
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpAndSettle();
-      },
-    );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
   });
 }

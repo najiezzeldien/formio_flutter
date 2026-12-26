@@ -9,9 +9,11 @@ import '../core/formio_timezone.dart';
 import '../core/western_digits_normalizer.dart';
 import '../engine/formio_custom_function.dart';
 import '../engine/formio_expression_evaluator.dart';
+import '../engine/formio_file_data.dart';
 import '../engine/json_logic_evaluator.dart';
 import '../localization/formio_localizations.dart';
 import '../models/formio_component_schema.dart';
+import '../models/formio_conditional_rule.dart';
 import '../models/formio_schema.dart';
 import '../models/formio_select_option.dart';
 import '../models/formio_viewer_field_data.dart';
@@ -187,9 +189,13 @@ class FormioSubmissionViewer extends StatelessWidget {
     );
 
     final hasSchema = schema != null && schema!.components.isNotEmpty;
+    final unwrappedData = _unwrapSubmissionEnvelope(
+      data,
+      hasSchema ? schema!.components : null,
+    );
     final effectiveData = hasSchema
-        ? _hydrateViewerData(schema!.components, data, evaluator)
-        : data;
+        ? _hydrateViewerData(schema!.components, unwrappedData, evaluator)
+        : unwrappedData;
     final entries = hasSchema
         ? _collectSchemaEntries(
             schema!.components,
@@ -198,7 +204,7 @@ class FormioSubmissionViewer extends StatelessWidget {
             evaluator,
             <String>{},
           )
-        : _collectFallbackEntries(data, loc);
+        : _collectFallbackEntries(unwrappedData, loc);
 
     return FormioStyleScope(
       theme: effectiveTheme,
@@ -214,14 +220,141 @@ class FormioSubmissionViewer extends StatelessWidget {
     );
   }
 
+  static Map<String, Object?> _unwrapSubmissionEnvelope(
+    Map<String, Object?> raw,
+    List<FormioComponentSchema>? rootNodes,
+  ) {
+    final nested = raw['data'];
+    if (nested is! Map) return raw;
+    if (rootNodes != null && _schemaDefinesInputKey(rootNodes, 'data')) {
+      return raw;
+    }
+    final isEnvelope =
+        raw.length == 1 ||
+        raw.containsKey('state') ||
+        raw.containsKey('metadata') ||
+        raw.containsKey('_id') ||
+        raw.containsKey('form');
+    if (!isEnvelope) return raw;
+    return nested.map((k, v) => MapEntry<String, Object?>(k.toString(), v));
+  }
+
+  static bool _schemaDefinesInputKey(
+    List<FormioComponentSchema> nodes,
+    String targetKey,
+  ) {
+    for (final node in nodes) {
+      if (node.input && node.key == targetKey) return true;
+      if (!node.isRepeatingGrid) {
+        if (_schemaDefinesInputKey(node.components, targetKey)) return true;
+        for (final col in node.columns) {
+          if (_schemaDefinesInputKey(col.components, targetKey)) return true;
+        }
+        for (final row in node.tableRows) {
+          for (final cell in row) {
+            if (_schemaDefinesInputKey(cell, targetKey)) return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   bool _isNodeVisible(
     FormioComponentSchema node,
     Map<String, Object?> effectiveData,
     FormioExpressionEvaluator evaluator,
   ) {
-    if (node.hidden || node.type == 'hidden') return false;
+    if (node.type == 'hidden') return false;
+    var effectiveHidden = node.hidden;
+    if (node.logicRules.isNotEmpty) {
+      effectiveHidden = _resolveLogicHiddenState(
+        node,
+        effectiveData,
+        evaluator,
+        initialHidden: effectiveHidden,
+      );
+    }
+    if (effectiveHidden) return false;
     if (!respectConditionals) return true;
     return node.conditional.isVisible(effectiveData, evaluator: evaluator);
+  }
+
+  static bool _resolveLogicHiddenState(
+    FormioComponentSchema node,
+    Map<String, Object?> effectiveData,
+    FormioExpressionEvaluator evaluator, {
+    required bool initialHidden,
+  }) {
+    var hidden = initialHidden;
+    for (final rule in node.logicRules) {
+      final triggerRaw = rule['trigger'];
+      if (triggerRaw is! Map) continue;
+      final triggerType = (triggerRaw['type']?.toString() ?? '')
+          .trim()
+          .toLowerCase();
+      final actionsRaw = rule['actions'];
+      final actions = actionsRaw is List ? actionsRaw : const <Object?>[];
+
+      var triggered = false;
+      try {
+        if (triggerType == 'javascript') {
+          final js = triggerRaw['javascript']?.toString() ?? '';
+          if (js.trim().isNotEmpty) {
+            final res = evaluator.evaluateAssignment(js, <String, Object?>{
+              'data': effectiveData,
+              'row': effectiveData,
+            }, targetVariable: 'result');
+            triggered = JsonLogicEvaluator.isTruthy(res);
+          }
+        } else if (triggerType == 'simple') {
+          final simple = triggerRaw['simple'];
+          if (simple is Map) {
+            final cond = FormioConditionalRule(
+              show: simple['show'] != false,
+              whenField: simple['when']?.toString(),
+              equalsValue: simple['eq']?.toString(),
+            );
+            triggered = cond.isVisible(effectiveData, evaluator: evaluator);
+          }
+        } else if (triggerType == 'json') {
+          final Object? jsonRule = triggerRaw['json'];
+          if (jsonRule != null) {
+            final res = const JsonLogicEvaluator().evaluate(
+              jsonRule,
+              <String, Object?>{
+                'data': effectiveData,
+                'row': effectiveData,
+                ...effectiveData,
+              },
+            );
+            triggered = JsonLogicEvaluator.isTruthy(res);
+          }
+        }
+      } on Object {
+        triggered = false;
+      }
+
+      if (!triggered) continue;
+      for (final act in actions) {
+        if (act is! Map) continue;
+        final actType = (act['type']?.toString() ?? '').trim().toLowerCase();
+        if (actType != 'property') continue;
+        final propSpec = act['property'];
+        final propName =
+            (propSpec is Map
+                ? propSpec['value']?.toString()
+                : propSpec?.toString()) ??
+            '';
+        if (propName == 'hidden') {
+          final stateRaw = act['state'];
+          hidden =
+              stateRaw == true ||
+              stateRaw?.toString().trim().toLowerCase() == 'true';
+        }
+      }
+    }
+    return hidden;
   }
 
   List<_ViewerEntry> _collectSchemaEntries(
@@ -465,8 +598,7 @@ class FormioSubmissionViewer extends StatelessWidget {
         if (node.input &&
             node.key.isNotEmpty &&
             node.calculateValue != null &&
-            !node.hidden &&
-            node.type != 'hidden') {
+            !node.isPermanentlyHidden) {
           calculatedNodes.add(node);
         }
         if (node.isRepeatingGrid && node.key.isNotEmpty) {
@@ -673,16 +805,13 @@ class FormioSubmissionViewer extends StatelessWidget {
       final str = raw.toString().trim();
       return str.startsWith('data:image') ? '✓' : '';
     }
-    if (node.type == 'file' && raw is List) {
-      final names = raw
-          .map((item) {
-            if (item is Map) {
-              return (item['originalName'] ?? item['name'] ?? '').toString();
-            }
-            return item?.toString() ?? '';
-          })
-          .where((name) => name.trim().isNotEmpty);
-      return names.join(' • ');
+    if (node.type == 'file') {
+      final files = FormioFileData.parseValue(raw);
+      if (files.isEmpty) return '';
+      return files
+          .map((f) => f.name)
+          .where((name) => name.trim().isNotEmpty)
+          .join(' • ');
     }
     if (node.usesCalendarPicker && node.type != 'time') {
       if (raw is Map) {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../controller/formio_controller.dart';
@@ -8,7 +10,9 @@ import '../engine/formio_file_adapter.dart';
 import '../engine/formio_network_adapter.dart';
 import '../localization/formio_localizations.dart';
 import '../models/formio_component_schema.dart';
+import '../models/formio_decimal_serialization.dart';
 import '../models/formio_schema.dart';
+import '../models/formio_submit_callback.dart';
 import '../registry/formio_component_build_context.dart';
 import '../registry/formio_component_registry.dart';
 import '../theme/formio_style_scope.dart';
@@ -50,6 +54,7 @@ class FormioForm extends StatefulWidget {
     this.networkHeaders = const <String, String>{},
     this.fileAdapter,
     this.customFunctions = const <String, FormioCustomFunction>{},
+    this.decimalSerialization = FormioDecimalSerialization.exactString,
     this.showDefaultSubmitButton = false,
     this.onChanged,
     this.onDraftChanged,
@@ -77,6 +82,7 @@ class FormioForm extends StatefulWidget {
     this.networkHeaders = const <String, String>{},
     this.fileAdapter,
     this.customFunctions = const <String, FormioCustomFunction>{},
+    this.decimalSerialization = FormioDecimalSerialization.exactString,
     this.showDefaultSubmitButton = false,
     this.onChanged,
     this.onDraftChanged,
@@ -136,6 +142,10 @@ class FormioForm extends StatefulWidget {
   /// [controller] is omitted.
   final Map<String, FormioCustomFunction> customFunctions;
 
+  /// Decimal JSON serialization mode applied to outbound payloads when
+  /// [controller] is omitted.
+  final FormioDecimalSerialization decimalSerialization;
+
   /// Whether to append a localized submit button when the schema omits one.
   final bool showDefaultSubmitButton;
 
@@ -146,7 +156,11 @@ class FormioForm extends StatefulWidget {
   final ValueChanged<Map<String, Object?>>? onDraftChanged;
 
   /// Invoked with the validated `submission.data` map when submission succeeds.
-  final ValueChanged<Map<String, Object?>>? onSubmit;
+  ///
+  /// Supports both synchronous `void` callbacks and asynchronous
+  /// `Future<void>` callbacks; while an asynchronous `Future` is in flight,
+  /// built-in submit buttons lock automatically and display a loading spinner.
+  final FormioSubmitCallback? onSubmit;
 
   /// Invoked with localized error messages when submission validation fails.
   final ValueChanged<List<String>>? onValidationFailed;
@@ -182,10 +196,11 @@ class _FormioFormState extends State<FormioForm> {
       _internalController = null;
     } else if (widget.controller == null && _internalController == null) {
       _internalController = _createInternalController();
-    } else if (widget.controller == null &&
-        widget.schema != null &&
-        widget.schema != oldWidget.schema) {
-      _internalController!.updateSchema(widget.schema!);
+    } else if (widget.controller == null && _internalController != null) {
+      _internalController!.decimalSerialization = widget.decimalSerialization;
+      if (widget.schema != null && widget.schema != oldWidget.schema) {
+        _internalController!.updateSchema(widget.schema!);
+      }
     }
     _attach(_effectiveController);
   }
@@ -224,6 +239,7 @@ class _FormioFormState extends State<FormioForm> {
       networkAdapter: widget.networkAdapter,
       networkHeaders: widget.networkHeaders,
       customFunctions: widget.customFunctions,
+      decimalSerialization: widget.decimalSerialization,
       onChanged: widget.onChanged,
       onDraftChanged: widget.onDraftChanged,
     );
@@ -336,8 +352,8 @@ class _FormioFormState extends State<FormioForm> {
       final pageIndex = pages.indexWhere(
         (p) => _subtreeContainsNode(p, target),
       );
-      if (pageIndex >= 0 && pageIndex < controller.currentWizardStep) {
-        controller.jumpToWizardStep(pageIndex);
+      if (pageIndex >= 0 && pageIndex != controller.currentWizardStep) {
+        controller.jumpToWizardStep(pageIndex, validateCurrentStep: false);
         await WidgetsBinding.instance.endOfFrame;
       }
       if (!mounted) return;
@@ -419,12 +435,21 @@ class _FormioFormState extends State<FormioForm> {
   );
 
   void _handleSubmit(FormioLocalizations loc) {
-    final result = _effectiveController.validateAll(localizations: loc);
-    if (!result.isValid) {
-      widget.onValidationFailed?.call(result.errors);
+    final submitCallback = widget.onSubmit;
+    if (submitCallback == null) {
+      final result = _effectiveController.validateAll(localizations: loc);
+      if (!result.isValid) {
+        widget.onValidationFailed?.call(result.errors);
+      }
       return;
     }
-    widget.onSubmit?.call(_effectiveController.toSubmissionMap());
+    unawaited(
+      _effectiveController.submit(
+        onValidSubmit: submitCallback,
+        onValidationFailed: widget.onValidationFailed,
+        localizations: loc,
+      ),
+    );
   }
 
   bool _schemaContainsSubmitButton(List<FormioComponentSchema> nodes) {

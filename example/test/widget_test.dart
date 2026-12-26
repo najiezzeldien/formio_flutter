@@ -47,9 +47,38 @@ void main() {
     expect(find.text('الاسم الكامل'), findsOneWidget);
     expect(find.text('Sara Alharbi'), findsOneWidget);
 
-    // Switch back to English and toggle Read-only preview mode.
+    // Switch back to English, exercise API controls (decimal cycling + 422),
+    // and toggle Read-only preview mode.
     await tester.tap(find.text('AR'));
     await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Decimals: String'));
+    await tester.pumpAndSettle();
+    expect(find.text('Decimals: Numbers Only'), findsOneWidget);
+
+    await tester.tap(find.text('Payload: data'));
+    await tester.pumpAndSettle();
+    expect(find.text('Payload: Form.io Envelope'), findsOneWidget);
+
+    await tester.tap(find.text('PATCH: includeNulls'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'I confirm internal procurement policy (persistent: client-only)',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Simulate HTTP 422'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Server 422: Work email is already registered to another cost center.',
+      ),
+      findsOneWidget,
+    );
+
     await tester.tap(find.text('Read-only preview'));
     await tester.pumpAndSettle();
     expect(find.text('Signed_Vendor_Quotation_2026.pdf'), findsOneWidget);

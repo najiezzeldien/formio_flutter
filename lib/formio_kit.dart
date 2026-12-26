@@ -13,8 +13,9 @@
 /// FormioForm(
 ///   schema: schema,
 ///   showDefaultSubmitButton: true,
-///   onSubmit: (submissionData) {
-///     // Send validated submissionData to your backend.
+///   onSubmit: (submissionData) async {
+///     // Async Future automatically locks the submit button & shows a spinner
+///     // while sending validated submissionData to your backend API.
 ///   },
 /// );
 /// ```
@@ -41,9 +42,12 @@ export 'src/localization/formio_localizations_delegate.dart';
 export 'src/models/formio_column_definition.dart';
 export 'src/models/formio_component_schema.dart';
 export 'src/models/formio_conditional_rule.dart';
+export 'src/models/formio_decimal_serialization.dart';
 export 'src/models/formio_display_mode.dart';
+export 'src/models/formio_persistence_mode.dart';
 export 'src/models/formio_schema.dart';
 export 'src/models/formio_select_option.dart';
+export 'src/models/formio_submit_callback.dart';
 export 'src/models/formio_validation_result.dart';
 export 'src/models/formio_validation_rules.dart';
 export 'src/models/formio_viewer_field_data.dart';

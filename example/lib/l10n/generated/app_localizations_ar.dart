@@ -114,4 +114,29 @@ class ExampleLocalizationsAr extends ExampleLocalizations {
   String sampleFilePicked(String fileName) {
     return 'معاينة المرفق $fileName';
   }
+
+  @override
+  String get decimalExactString => 'العشري: نص دقيق';
+
+  @override
+  String get decimalNumbersOnly => 'العشري: الأرقام فقط';
+
+  @override
+  String get decimalJsonNumber => 'العشري: رقم JSON';
+
+  @override
+  String get envelopeRawData => 'المخرج: data';
+
+  @override
+  String get envelopeFormioServer => 'المخرج: مغلّف Form.io';
+
+  @override
+  String get patchIncludeNulls => 'تحديث PATCH: تضمين null';
+
+  @override
+  String get simulate422Chip => 'محاكاة خطأ 422';
+
+  @override
+  String get simulated422EmailError =>
+      'رفض الخادم (422): البريد الإلكتروني مرتبط بمركز تكلفة آخر.';
 }

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'formio_column_definition.dart';
 import 'formio_conditional_rule.dart';
+import 'formio_persistence_mode.dart';
 import 'formio_select_option.dart';
 import 'formio_validation_rules.dart';
 
@@ -30,6 +31,7 @@ class FormioComponentSchema {
     this.multiple = false,
     this.inline = false,
     this.input = true,
+    this.persistence = FormioPersistenceMode.server,
     this.tableView = true,
     this.decimalLimit,
     this.currencyCode,
@@ -157,6 +159,7 @@ class FormioComponentSchema {
       multiple: json['multiple'] == true,
       inline: json['inline'] == true,
       input: json['input'] != false && !_isLayoutOnlyType(type),
+      persistence: FormioPersistenceMode.fromJson(json['persistent']),
       tableView: json['tableView'] != false,
       decimalLimit: _asInt(json['decimalLimit']),
       currencyCode: _nonEmpty(json['currency']),
@@ -260,6 +263,10 @@ class FormioComponentSchema {
 
   /// Whether this component participates in submission data binding.
   final bool input;
+
+  /// Server persistence policy parsed from the schema's `persistent` property
+  /// (`true`, `false`, or `'client-only'`).
+  final FormioPersistenceMode persistence;
 
   /// Whether this component is shown in summary/table views.
   final bool tableView;
@@ -412,6 +419,7 @@ class FormioComponentSchema {
       multiple: multiple,
       inline: inline,
       input: input,
+      persistence: persistence,
       tableView: tableView,
       decimalLimit: decimalLimit,
       currencyCode: currencyCode,

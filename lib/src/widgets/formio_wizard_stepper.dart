@@ -122,19 +122,26 @@ class _FormioWizardHeaderCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Wrap(
-            runSpacing: 8,
-            children: <Widget>[
-              for (var i = 0; i < pages.length; i++)
-                _FormioWizardStepChip(
-                  index: i,
-                  label: pages[i].label,
-                  isCompleted: i < activeStep,
-                  isCurrent: i == activeStep,
-                  onTap: () =>
-                      controller.jumpToWizardStep(i, localizations: loc),
-                ),
-            ],
+          ValueListenableBuilder<bool>(
+            valueListenable: controller.isSubmittingListenable,
+            builder: (chipContext, isSubmitting, _) => Wrap(
+              runSpacing: 8,
+              children: <Widget>[
+                for (var i = 0; i < pages.length; i++)
+                  _FormioWizardStepChip(
+                    index: i,
+                    label: pages[i].label,
+                    isCompleted: i < activeStep,
+                    isCurrent: i == activeStep,
+                    onTap: isSubmitting
+                        ? null
+                        : () => controller.jumpToWizardStep(
+                            i,
+                            localizations: loc,
+                          ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -155,7 +162,7 @@ class _FormioWizardStepChip extends StatelessWidget {
   final String label;
   final bool isCompleted;
   final bool isCurrent;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -245,51 +252,67 @@ class _FormioWizardNavigationBar extends StatelessWidget {
     final isFirst = activeStep <= 0;
     final isLast = activeStep >= pages.length - 1;
 
-    return Row(
-      children: <Widget>[
-        if (!isFirst) ...<Widget>[
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: controller.previousWizardStep,
-              icon: const Icon(Icons.arrow_back_rounded, size: 18),
-              label: Text(loc.previousLabel),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: formTheme.resolvePrimaryColor(context),
-                side: BorderSide(color: formTheme.resolveBorderColor(context)),
-                textStyle: formTheme.effectiveButtonTextStyle(context),
-                padding: const EdgeInsetsDirectional.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(
-                    formTheme.inputBorderRadius,
+    return ValueListenableBuilder<bool>(
+      valueListenable: controller.isSubmittingListenable,
+      builder: (navContext, isSubmitting, _) {
+        return Row(
+          children: <Widget>[
+            if (!isFirst) ...<Widget>[
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: isSubmitting
+                      ? null
+                      : controller.previousWizardStep,
+                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  label: Text(loc.previousLabel),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: formTheme.resolvePrimaryColor(navContext),
+                    side: BorderSide(
+                      color: formTheme.resolveBorderColor(navContext),
+                    ),
+                    textStyle: formTheme.effectiveButtonTextStyle(navContext),
+                    padding: const EdgeInsetsDirectional.symmetric(
+                      vertical: 14,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        formTheme.inputBorderRadius,
+                      ),
+                    ),
                   ),
                 ),
               ),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              flex: 2,
+              child: FormioPrimaryActionButton(
+                expandWidth: true,
+                isLoading: isLast && isSubmitting,
+                label: isLast ? loc.submitLabel : loc.nextLabel,
+                icon: isLast
+                    ? Icons.check_circle_outline
+                    : Icons.arrow_forward_rounded,
+                onPressed: isSubmitting
+                    ? null
+                    : (controller.readOnly
+                          ? (isLast
+                                ? null
+                                : () => controller.nextWizardStep(
+                                    localizations: loc,
+                                  ))
+                          : () {
+                              if (isLast) {
+                                onSubmit();
+                              } else {
+                                controller.nextWizardStep(localizations: loc);
+                              }
+                            }),
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-        ],
-        Expanded(
-          flex: 2,
-          child: FormioPrimaryActionButton(
-            expandWidth: true,
-            label: isLast ? loc.submitLabel : loc.nextLabel,
-            icon: isLast
-                ? Icons.check_circle_outline
-                : Icons.arrow_forward_rounded,
-            onPressed: controller.readOnly
-                ? (isLast
-                      ? null
-                      : () => controller.nextWizardStep(localizations: loc))
-                : () {
-                    if (isLast) {
-                      onSubmit();
-                    } else {
-                      controller.nextWizardStep(localizations: loc);
-                    }
-                  },
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 }

@@ -2,6 +2,17 @@
 
 All notable changes to `formio_kit` are documented in this file.
 
+## 1.2.0
+
+### Universal backend & REST API submission engine
+
+* **Configurable decimal JSON serialization (`FormioDecimalSerialization`):** added `exactString` (default, 100% backward compatible), `numbersOnly` (FinTech-safe hybrid emitting `number` fields as JSON `num` while keeping `currency` fields as exact base-10 strings), and `jsonNumber` (emitting both `number` and `currency` fields as JSON `num` for strict `FastAPI`/`Pydantic`, `Go`, `ASP.NET`, `Firestore`, and Form.io Server contracts while protecting `>53`-bit integers as exact strings on Web/WASM), applied recursively across top-level fields and `datagrid`/`editgrid` rows (`FormioDecimal.toJsonNumber()`, `FormioController.decimalSerialization`, `FormioForm.decimalSerialization`).
+* **Server-side validation error injection (`HTTP 422 / 400`):** added `FormioController.setFieldErrors`, `setFieldError`, and `clearErrors` with automatic normalization of `'data.<key>'` prefixes and nested grid row paths (`'lineItems[0].price'` / `'lineItems.0.price'`), multi-node duplicate-key synchronization, automatic error clearing on user edit, and smooth scroll-to-first-error across virtualized slivers and multi-step Wizards.
+* **Form.io `persistent` policy & `PATCH`/`PUT` payload controls (`FormioPersistenceMode`):** parsed component `"persistent"` (`true`, `false`, `"client-only"`) into `FormioComponentSchema.persistence` — keeping client-only fields (such as `confirmPassword` or UI filter toggles) active in live `JSONLogic`, `calculateValue`, `validate.custom`, remote filter templates, and `updateSchema` locale switches while omitting them from outbound `toSubmissionMap()` payloads unless `includeNonPersistent: true`. Added `includeNulls: true`, `excludeKeys` (supporting dotted grid cell paths), and `valueTransformer` to `toSubmissionMap()`.
+* **Asynchronous `onSubmit` & double-submit protection (`FormioSubmitCallback`):** widened `FormioForm.onSubmit` to `FutureOr<void> Function(Map<String, Object?>)` (100% source-compatible with synchronous callbacks), added `FormioController.isSubmitting`, `isSubmittingListenable`, and `submit(...)` guarded by `try / finally`, and wired `FormioPrimaryActionButton.isLoading` across standard forms, gradient enterprise buttons, and `FormioWizardStepper` to prevent duplicate API submissions and display an inline progress spinner while a `Future` is in flight.
+* **Official Form.io REST Server envelope (`toFormioSubmission`) & viewer parity:** added `FormioController.toFormioSubmission({state = 'submitted', metadata, ...})` producing standard `{ "data": {...}, "state": "submitted", "metadata": {...} }` payloads, and upgraded `FormioSubmissionViewer` to automatically unwrap Form.io submission envelopes and evaluate dynamic Form.io `logic` visibility rules on initially hidden fields.
+* **Tab-aware error reveal & state retention (`tabs`):** persisted `tabs` selection across virtualized scrolling and runtime `updateSchema` localization via `FormioController.tabIndexListenable` / `setTabIndex`, automatically switching to the tab containing an invalid or `422` server-flagged field during `validateAll()` and `setFieldErrors()`.
+
 ## 1.1.0
 
 ### Design-system theming, presentation modes & font propagation

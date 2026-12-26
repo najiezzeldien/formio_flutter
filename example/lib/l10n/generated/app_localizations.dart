@@ -289,6 +289,54 @@ abstract class ExampleLocalizations {
   /// In en, this message translates to:
   /// **'Previewing {fileName}'**
   String sampleFilePicked(String fileName);
+
+  /// No description provided for @decimalExactString.
+  ///
+  /// In en, this message translates to:
+  /// **'Decimals: String'**
+  String get decimalExactString;
+
+  /// No description provided for @decimalNumbersOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Decimals: Numbers Only'**
+  String get decimalNumbersOnly;
+
+  /// No description provided for @decimalJsonNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Decimals: JSON num'**
+  String get decimalJsonNumber;
+
+  /// No description provided for @envelopeRawData.
+  ///
+  /// In en, this message translates to:
+  /// **'Payload: data'**
+  String get envelopeRawData;
+
+  /// No description provided for @envelopeFormioServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Payload: Form.io Envelope'**
+  String get envelopeFormioServer;
+
+  /// No description provided for @patchIncludeNulls.
+  ///
+  /// In en, this message translates to:
+  /// **'PATCH: includeNulls'**
+  String get patchIncludeNulls;
+
+  /// No description provided for @simulate422Chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulate HTTP 422'**
+  String get simulate422Chip;
+
+  /// No description provided for @simulated422EmailError.
+  ///
+  /// In en, this message translates to:
+  /// **'Server 422: Work email is already registered to another cost center.'**
+  String get simulated422EmailError;
 }
 
 class _ExampleLocalizationsDelegate

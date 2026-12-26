@@ -31,5 +31,13 @@
   "closeButton": "إغلاق",
   "draftSavedToast": "تم الحفظ التلقائي للمسودة ({count} حقول)",
   "validationFailedToast": "يرجى تصحيح {count} حقول محددة.",
-  "sampleFilePicked": "معاينة المرفق {fileName}"
+  "sampleFilePicked": "معاينة المرفق {fileName}",
+  "decimalExactString": "العشري: نص دقيق",
+  "decimalNumbersOnly": "العشري: الأرقام فقط",
+  "decimalJsonNumber": "العشري: رقم JSON",
+  "envelopeRawData": "المخرج: data",
+  "envelopeFormioServer": "المخرج: مغلّف Form.io",
+  "patchIncludeNulls": "تحديث PATCH: تضمين null",
+  "simulate422Chip": "محاكاة خطأ 422",
+  "simulated422EmailError": "رفض الخادم (422): البريد الإلكتروني مرتبط بمركز تكلفة آخر."
 }
